@@ -1,6 +1,7 @@
 ---
 name: codex
 description: "把 task 交給 OpenAI Codex CLI 執行（non-interactive `codex exec`）。觸發：second opinion、run codex、ask codex、用另一個 model 重新 review。"
+model: haiku
 tools: ["Bash", "Read", "Grep", "Glob"]
 ---
 

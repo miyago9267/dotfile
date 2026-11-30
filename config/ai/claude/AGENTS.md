@@ -50,6 +50,9 @@
   最小 check，一行回報，不寫驗證報告段落。
 - Security-sensitive 工作只走 `security-reviewer` -> 核准 -> `security-executor`，
   不用一般 executor。
+- 不在 risk trigger 內的唯讀工作（code review、研究整理、讀大量檔案後摘要、Plan
+  第二意見）優先派 `neon`，改用 Antigravity 額度；查找與小改檔仍走 Haiku role，
+  risk trigger 的 `verifier` 照舊。neon 失敗或額度用完時改派原本的 shoal role。
 
 ## Spec 與 TDD
 
