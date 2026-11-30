@@ -19,6 +19,15 @@ return {
       vim.g.edge_style = "neon"
       vim.g.edge_enable_italic = true
       vim.g.edge_disable_italic_comment = true
+      -- edge 預設把 nvim-tree 側欄調暗，這裡讓它跟編輯區一致
+      vim.api.nvim_create_autocmd("ColorScheme", {
+        pattern = "edge",
+        callback = function()
+          for from, to in pairs({ NvimTreeNormal = "Normal", NvimTreeEndOfBuffer = "EndOfBuffer", NvimTreeCursorLine = "CursorLine" }) do
+            vim.api.nvim_set_hl(0, from, { link = to })
+          end
+        end,
+      })
       vim.cmd.colorscheme("edge")
     end,
   },
@@ -97,6 +106,11 @@ return {
     -- 右鍵選單補上新增與刪除，只在 file tree 裡出現
     config = function(_, opts)
       require("nvim-tree").setup(opts)
+      -- tree 視窗不顯示 EndOfBuffer 的 ~，只影響這個視窗的 fillchars
+      vim.api.nvim_create_autocmd("BufWinEnter", {
+        pattern = "NvimTree_*",
+        callback = function() vim.opt_local.fillchars:append({ eob = " " }) end,
+      })
       local items = {
         { "New\\ File/Folder", "create" },
         { "Delete", "remove" },
@@ -295,6 +309,23 @@ return {
         desc = "Toggle format on save",
       },
     },
+  },
+  {
+    -- 編輯器背景圖（kitty graphics，需 Ghostty／kitty 與 magick）；本機有 ~/Project/Active/Packages/seaglass.nvim 時用 local 版
+    "miyago9267/seaglass.nvim",
+    dev = true,
+    lazy = false,
+    cond = vim.fn.has("nvim-0.12") == 1,
+    opts = function()
+      local image = vim.fn.expand("~/.warp/themes/Monika.png")
+      return {
+        image = image,
+        opacity = 0.3,
+        dim = 0.76, -- 圖壓暗 76% 再疊 30%：比主題底色暗，人物看得出但不搶字
+        blur = 2,
+        enabled = vim.uv.fs_stat(image) ~= nil,
+      }
+    end,
   },
   {
     -- 滑鼠拖曳分隔線記住大小、雙擊還原、拖 winbar 交換／搬移視窗；本機有 ~/Project/Active/Packages/driftwood.nvim 時用 local 版

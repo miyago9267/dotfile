@@ -178,6 +178,15 @@
     ],
     "PostToolUse": [
       {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/dotfile/config/ai/claude/hooks/zh-tw-guard.py",
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "matcher": "Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
@@ -216,6 +225,11 @@
             "type": "command",
             "command": "bash ~/dotfile/config/ai/claude/hooks/subagent-stop-reminder.sh",
             "timeout": 3
+          },
+          {
+            "type": "command",
+            "command": "python3 ~/dotfile/config/ai/claude/hooks/zh-tw-guard.py",
+            "timeout": 5
           }
         ]
       }
@@ -427,9 +441,10 @@
   "effortLevel": "medium",
   "modelSettings": {
     "claude-opus-5-5": {
-      "effortLevel": "medium"
+      "effortLevel": "xhigh"
     }
   },
+  "advisorModel": "fable",
   "pluginConfigs": {
     "agents-md@builtin": {
       "options": {
@@ -468,6 +483,5 @@
   "skipDangerousModePermissionPrompt": true,
   "theme": "dark-ansi",
   "switchModelsOnFlag": false,
-  "agentPushNotifEnabled": true,
-  "advisorModel": "fable"
+  "agentPushNotifEnabled": true
 }
