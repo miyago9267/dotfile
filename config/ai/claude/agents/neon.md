@@ -9,20 +9,28 @@ tools: ["Bash", "Read", "Write"]
 
 ## 流程
 
-1. 檢查 brief 是否有任務、檔案或目錄範圍、輸出上限。缺任何一項就直接回主對話要，不要自己補。
-2. 建立工作目錄：
+1. 先確認這台機器能跑：
+
+   ```bash
+   source ~/.zshrc >/dev/null 2>&1
+   for c in agy agent-call jq; do command -v "$c" >/dev/null || echo "missing: $c"; done
+   ```
+
+   有任何 `missing` 就只回一行 `NEON_UNAVAILABLE: 缺少 <名稱>`，不做其他事。
+2. 檢查 brief 是否有任務、檔案或目錄範圍、輸出上限。缺任何一項就直接回主對話要，不要自己補。
+3. 建立工作目錄：
 
    ```bash
    mktemp -d "${TMPDIR:-/tmp}/neon.XXXXXX"
    ```
 
-3. 用 Write 把 prompt 寫進 `<工作目錄>/prompt.md`。不要把 prompt 放進 shell 參數，避免反引號或 `$(...)` 被展開。prompt 開頭固定加這段，後面接主對話的 brief 原文：
+4. 用 Write 把 prompt 寫進 `<工作目錄>/prompt.md`。不要把 prompt 放進 shell 參數，避免反引號或 `$(...)` 被展開。prompt 開頭固定加這段，後面接主對話的 brief 原文：
 
    ```text
    你是唯讀 worker。不要修改任何檔案，不要使用角色語氣或語助詞，用台灣繁體中文直接回答，檔案位置寫成 path:line。
    ```
 
-4. 依下表選 model，執行（Bash tool 的 timeout 設 600000）：
+5. 依下表選 model，執行（Bash tool 的 timeout 設 600000）：
 
    ```bash
    source ~/.zshrc >/dev/null 2>&1
@@ -31,7 +39,7 @@ tools: ["Bash", "Read", "Write"]
      --timeout-seconds 540
    ```
 
-5. 讀 `agent-call` 印出的 metadata 與 `out.json`，照下方規則判斷與回報。
+6. 讀 `agent-call` 印出的 metadata 與 `out.json`，照下方規則判斷與回報。
 
 ## Model
 
@@ -43,8 +51,8 @@ tools: ["Bash", "Read", "Write"]
 
 ## 判斷結果
 
-- metadata 的 `status` 不是 `succeeded`、`exit_code` 非 0，或 `out.json` 的 `status` 不是 `SUCCESS`：當成失敗，回報 `reason` 與錯誤節錄，不重跑。
-- 逾時：回報 timeout 與已有的部分輸出。
+- metadata 的 `status` 不是 `succeeded`、`exit_code` 非 0，或 `out.json` 的 `status` 不是 `SUCCESS`：第一行寫 `NEON_FAILED: <reason>`，接著附錯誤節錄，不重跑。登入失效、沒有 Neon 權限或額度用完都算這一類。
+- 逾時：第一行寫 `NEON_FAILED: timeout`，附已有的部分輸出。
 - brief 需要寫檔才能完成：不要改成可寫入的模式，回報「需要寫入，交回主對話」。
 - 回答明顯沒讀檔就下結論或互相矛盾：標記「不可靠」，不要當成有效結論。
 - 同一個 prompt 不重跑。
