@@ -268,6 +268,46 @@ return {
     },
   },
   {
+    -- 資料庫客戶端（連線存在 stdpath("state")）；沒有 go，build 下載預編譯 binary
+    "kndndrj/nvim-dbee",
+    cmd = "Dbee",
+    dependencies = { "MunifTanjim/nui.nvim" },
+    build = function() require("dbee").install("curl") end,
+    config = function()
+      -- Neovim 0.13 移除了 BufModifiedSet，dbee 還在用；改接 OptionSet "modified"
+      if vim.fn.exists("##BufModifiedSet") == 0 then
+        local create = vim.api.nvim_create_autocmd
+        vim.api.nvim_create_autocmd = function(events, opts)
+          local list = type(events) == "table" and events or { events }
+          if vim.tbl_contains(list, "BufModifiedSet") and type(opts.callback) == "function" then
+            local cb = opts.callback
+            opts = vim.tbl_extend("force", opts, {
+              callback = function(args)
+                if args.event ~= "OptionSet" or args.match == "modified" then return cb(args) end
+              end,
+            })
+            events = vim.tbl_map(function(e) return e == "BufModifiedSet" and "OptionSet" or e end, list)
+          end
+          return create(events, opts)
+        end
+      end
+      require("dbee").setup()
+      -- dbee 在 QuitPre 關版面會讓 :qa 中止（要打兩次）；先關掉，再重送同一個離開指令
+      vim.api.nvim_create_autocmd("QuitPre", {
+        callback = function()
+          local cmd = vim.fn.histget(":", -1)
+          if require("dbee").is_open() and cmd:match("^%s*w?[qx]a") then
+            require("dbee").close()
+            vim.schedule(function() vim.cmd(cmd) end)
+          end
+        end,
+      })
+    end,
+    keys = {
+      { "<leader>D", function() require("dbee").toggle() end, desc = "Database (dbee)" },
+    },
+  },
+  {
     -- 手動 format（Space F）；存檔自動 format 預設關閉，Space uF 開關。沒裝對應 formatter 時退回 LSP format
     "stevearc/conform.nvim",
     cmd = "ConformInfo",

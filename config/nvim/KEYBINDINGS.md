@@ -148,6 +148,7 @@ Space prefix 也遵循 tmux 的 pane 操作邏輯：
 | `Space tt` | 開關 terminal |
 | `Ctrl-,` | 開關 terminal（舊習慣相容入口） |
 | `Space ts` | 開啟 shell terminal |
+| `Space D` | 開關資料庫客戶端 dbee（`:Dbee` 同效；連線存在 stdpath state，不進 dotfile） |
 | `:Shell <command>` | 在 terminal split 執行 shell command |
 | `Space aa` | 開關 Claude Code panel |
 | `Space ac` | 開關 Codex panel |
