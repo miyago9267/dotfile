@@ -148,7 +148,6 @@ Space prefix 也遵循 tmux 的 pane 操作邏輯：
 | `Space tt` | 開關 terminal |
 | `Ctrl-,` | 開關 terminal（舊習慣相容入口） |
 | `Space ts` | 開啟 shell terminal |
-| `Space D` | 開關資料庫客戶端 dbee（`:Dbee` 同效；連線存在 stdpath state，不進 dotfile） |
 | `:Shell <command>` | 在 terminal split 執行 shell command |
 | `Space aa` | 開關 Claude Code panel |
 | `Space ac` | 開關 Codex panel |
@@ -176,7 +175,7 @@ Agent panel 開啟後會進入 terminal input mode，這是為了可以直接輸
 `Ctrl-e` 開關；在 tree 裡按 `g?` 顯示完整清單。滑鼠：雙擊開檔，右鍵選單有新增、刪除與複製路徑。
 
 | Key | 動作 |
-|-----|------|
+| ----- | ------ |
 | `Enter` / `o` | 開檔、展開或收合資料夾 |
 | `Tab` | 預覽（游標留在 tree） |
 | `Ctrl-v` / `Ctrl-x` / `Ctrl-t` | 用左右分割、上下分割、新分頁開 |
