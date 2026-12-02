@@ -90,6 +90,8 @@ broker() {
     # shellcheck disable=SC1091
     [ $WIN = 1 ] && source "$T/winstat.sh"
     [ "${REAL_HOME:-0}" = 1 ] || as_home() { builtin printf '%s' "$FAKE_HOME"; }
+    # op 與 ssh 一律換成 fake binary（無條件，避免任何 case 碰到真的 op 或真的 ssh 連線）
+    AS_OP_CANDS=("$T/bin/fake-op"); AS_SSH_BIN="$T/bin/fake-ssh"
     uname() { echo "${UNAME:-Darwin}"; }   # 預設模擬 macOS，測試在 Linux 上也跑同一組 case
     [ "${FAKE_PS:-}" ] && as_ps_bin() { builtin printf '%s' "$FAKE_PS"; }
     if [ "${REAL_BACKEND:-0}" = 0 ]; then
@@ -174,6 +176,7 @@ broker() {
             line=$(cat); printf '%s\n' "$line" > "$T/security-stdin"
             a=$(printf '%s\n' "$line" | sed -n 's/.* -a \([^ ]*\) .*/\1/p')
             [ -n "$a" ] || return 1
+            [ "${SEC_FAIL_ACCT:-}" = "$a" ] && return 1
             printf '%s' "${line##* -X }" > "$T/kcstore/$a"; return 0 ;;
           find-generic-password)
             [ -f "$T/kcstore/$a" ] || return 44
@@ -1719,5 +1722,246 @@ UNAME=Linux SP=notfound STDIN="$T/in" broker as_main put tok-sops; rc=$?
 ef_symlink_ok && check ef_put_symlink_refused all bad_rc "[ -L '$EF' ]" "cmp -s '$T/ef-target' '$T/ef-target-before'" no_tmp "stderr_has 'symlink'" "no_dummy '$T/stderr'"
 /bin/rm -f "$EF" "$T/ef-target" "$T/ef-target-before" "$T/ef-before" "$T/ef-expect"
 default_table
+
+# --- sync：1Password -> Keychain / 工作站（op 與 ssh 都是 fake binary，Keychain 以檔案模擬）---
+# 一個 broker 呼叫一個 case；fake op 的回應由 $OPD 底下的檔案決定（不靠環境變數，因為 _op 會清掉 OP_*）。
+if [ -x /usr/bin/jq ]; then
+OPD="$T/opd"; SSHD="$T/sshd"
+cat > "$T/bin/fake-op" <<EOF
+#!/bin/sh
+printf '%s\\n' "\$*" >> "$T/op-calls"
+{ echo '--- call'; env; } >> "$T/op-env"
+case "\$1" in
+  item) [ -e "$OPD/list-fail" ] && exit 1; cat "$OPD/list.json"; exit 0 ;;
+  read)
+    for a in "\$@"; do case "\$a" in op://*) uri=\$a ;; esac; done
+    id=\${uri#op://Agent/}; id=\${id%/password}
+    [ -e "$OPD/read-fail-\$id" ] && exit 1
+    cat "$OPD/val-\$id"; exit 0 ;;
+esac
+exit 2
+EOF
+cat > "$T/bin/fake-ssh" <<EOF
+#!/bin/sh
+printf '%s\\n' "\$*" >> "$T/ssh-calls"
+for last; do :; done
+case "\$last" in
+  true) [ -e "$SSHD/check-fail" ] && exit 255; exit 0 ;;
+  *agent-secret\\ put\\ *)
+    name=\${last##* }
+    cat > "$SSHD/in-\$name"
+    [ -e "$SSHD/fail-\$name" ] && { printf 'remote refused %s \\033[31mred\\n' "\$name" >&2; exit 1; }
+    exit 0 ;;
+esac
+exit 3
+EOF
+chmod 755 "$T/bin/fake-op" "$T/bin/fake-ssh"
+
+V_ALIAS='DUMMY-NOT-A-SECRET-OP-ALIAS'; V_SIMPLE='DUMMY-NOT-A-SECRET-OP-SIMPLE'; V_OLD='DUMMY-NOT-A-SECRET-OLD'
+V_PUSH='DUMMY-NOT-A-SECRET-OP-PUSH'
+mkid() { printf 'a%025d' "$1"; }
+hexof() { printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n'; }
+sync_table() { write_table "${DEFAULT_ROWS[@]}" "GUARD_ME|sops|MY_TOKEN|*"; }
+DEFAULT_ROWS=("tok-sops|sops|MY_TOKEN|$HELPER" "tok-kc|keychain-only|MY_TOKEN|$HELPER" "tok-star|sops|MY_TOKEN|*")
+sync_reset() {
+  /bin/rm -rf "$OPD" "$SSHD" "$T/kcstore" "$T/op-calls" "$T/op-env" "$T/ssh-calls" "$FAKE_HOME/dotfile/secrets/agent.enc.yaml"
+  mkdir -p "$OPD" "$SSHD" "$T/kcstore"; : > "$T/op-calls"; : > "$T/ssh-calls"; : > "$T/op-env"
+  sync_table
+}
+set_list() { local out="" x; for x in "$@"; do out="${out:+$out,}$x"; done; printf '[%s]' "$out" > "$OPD/list.json"; }
+item() { printf '{"id":"%s","title":"%s"}' "$1" "$2"; }   # 第二個參數是 JSON 字串的內容（可含跳脫）
+set_val() { printf '%s' "$2" > "$OPD/val-$1"; }            # <id> <值>
+kc_seed() { hexof "$2" > "$T/kcstore/$1"; }                # <account> <值>
+kc_is() { [ -f "$T/kcstore/$1" ] && [ "$(xxd -r -p < "$T/kcstore/$1")" = "$2" ]; }
+kc_empty() { [ -z "$(/bin/ls "$T/kcstore")" ]; }
+op_read_of() { grep -q "^read .*op://Agent/$1/password" "$T/op-calls"; }
+no_op_read() { ! grep -q '^read ' "$T/op-calls"; }
+no_calls() { [ ! -s "$T/op-calls" ] && [ ! -s "$T/ssh-calls" ]; }
+no_leak() { no_dummy "$T/stdout" "$T/stderr" "$T/op-calls" "$T/ssh-calls" "$CALLS" && ! grep -q "$(hexof "$1")" "$T/stdout" "$T/stderr" "$T/op-calls" "$T/ssh-calls" "$CALLS"; }
+sync_run() { broker as_main sync "$@"; rc=$?; }   # 環境變數前綴照 broker 的用法寫在呼叫前面
+
+# 固定路徑：呼叫端的環境不能換掉 op / ssh / jq 的位置
+# shellcheck disable=SC1090,SC2178  # BROKER 是變數；AS_OP_CANDS 在 broker 內是陣列
+( set -p; export AS_SSH_BIN=/evil/ssh AS_JQ_BIN=/evil/jq AS_OP_CANDS=/evil/op; source "$BROKER" || exit 97
+  printf '%s|%s|%s\n' "$AS_SSH_BIN" "$AS_JQ_BIN" "${AS_OP_CANDS[*]}" ) > "$T/stdout" 2>"$T/stderr"
+check sync_paths_fixed_against_env grep -qx '/usr/bin/ssh|/usr/bin/jq|/opt/homebrew/bin/op /usr/local/bin/op' "$T/stdout"
+
+# ---- 寫入 + 各種 skipped（沒有 failed，所以 exit 0）----
+sync_reset
+ID_A=$(mkid 1); ID_B=$(mkid 2); ID_KC=$(mkid 3); ID_UNK=$(mkid 4); ID_GUARD=$(mkid 5); ID_D1=$(mkid 6); ID_D2=$(mkid 7)
+ID_SOPS=$(mkid 8); ID_PATH=$(mkid 9); ID_SOPSKEY=$(mkid 10)
+set_list "$(item "$ID_A" tok-sops)" "$(item "$ID_B" NEW_SIMPLE)" "$(item "$ID_KC" tok-kc)" "$(item "$ID_UNK" unknown-alias)" \
+  "$(item "$ID_GUARD" GUARD_ME)" "$(item "$ID_D1" DUP_NAME)" "$(item "$ID_D2" DUP_NAME)" "$(item "$ID_SOPS" SOPS_HAS)" \
+  "$(item "$ID_PATH" PATH)" "$(item "$ID_SOPSKEY" sops)" \
+  "$(item "$(mkid 11)" 'Not A Name')" "$(item "$(mkid 12)" 'tab\tname')" "$(item "$(mkid 13)" 'LINE\nBREAK')" \
+  "$(item "$(mkid 14)" Tok-Sops)" "$(item "$(mkid 15)" my_lower)"
+set_val "$ID_A" "$V_ALIAS"; set_val "$ID_B" "$V_SIMPLE"; set_val "$ID_KC" 'DUMMY-NOT-A-SECRET-SKIP'
+set_val "$ID_UNK" 'DUMMY-NOT-A-SECRET-SKIP'; set_val "$ID_GUARD" 'DUMMY-NOT-A-SECRET-SKIP'; set_val "$ID_D1" 'DUMMY-NOT-A-SECRET-SKIP'
+set_val "$ID_D2" 'DUMMY-NOT-A-SECRET-SKIP'; set_val "$ID_SOPS" 'DUMMY-NOT-A-SECRET-SKIP'; set_val "$ID_PATH" 'DUMMY-NOT-A-SECRET-SKIP'
+set_val "$ID_SOPSKEY" 'DUMMY-NOT-A-SECRET-SKIP'
+printf '%s\n' 'SOPS_HAS: ENC[AES256_GCM,data:FAKE,type:str]' 'sops:' '    age: []' > "$FAKE_HOME/dotfile/secrets/agent.enc.yaml"
+kc_seed tok-sops "$V_OLD"; kc_seed tok-kc "$V_OLD"; kc_seed SOPS_HAS "$V_OLD"; kc_seed GUARD_ME "$V_OLD"
+REAL_BACKEND=3 sync_run
+check sync_ok_exit_0_with_skipped_only ok_rc
+check sync_fake_op_was_used all "[ -s '$T/op-calls' ]" "[ -s '$T/op-env' ]"
+check sync_writes_alias_updates_old_value kc_is tok-sops "$V_ALIAS"
+check sync_writes_simple_name kc_is NEW_SIMPLE "$V_SIMPLE"
+check sync_skip_keychain_only_unchanged kc_is tok-kc "$V_OLD"
+check sync_skip_sops_has_unchanged kc_is SOPS_HAS "$V_OLD"
+check sync_skip_simple_guard_unchanged kc_is GUARD_ME "$V_OLD"
+check sync_skipped_never_read all "! op_read_of $ID_KC" "! op_read_of $ID_UNK" "! op_read_of $ID_GUARD" "! op_read_of $ID_D1" "! op_read_of $ID_D2" "! op_read_of $ID_SOPS" "! op_read_of $ID_PATH" "! op_read_of $ID_SOPSKEY"
+check sync_skip_unknown_alias_not_written all "[ ! -e '$T/kcstore/unknown-alias' ]" "[ ! -e '$T/kcstore/PATH' ]" "[ ! -e '$T/kcstore/sops' ]" "[ ! -e '$T/kcstore/DUP_NAME' ]"
+check sync_reports_each_skip all "stderr_has 'skipped name=tok-kc'" "stderr_has 'skipped name=unknown-alias'" "stderr_has 'skipped name=GUARD_ME'" \
+  "stderr_has 'skipped name=SOPS_HAS'" "stderr_has 'skipped name=PATH'" "stderr_has 'skipped name=sops'" "[ \"\$(grep -c 'skipped name=DUP_NAME' '$T/stderr')\" = 2 ]"
+check sync_reports_synced all "stderr_has 'synced name=tok-sops'" "stderr_has 'synced name=NEW_SIMPLE'"
+check sync_counts all "stderr_has 'synced=2 skipped=8 failed=0'" "stderr_has 'ignored=5'"
+check sync_unnamed_titles_not_printed all "! grep -q 'Not A Name\|BREAK\|Tok-Sops\|my_lower\|tab' '$T/stderr' '$T/stdout'"
+check sync_values_not_leaked no_leak "$V_ALIAS"
+check sync_values_not_leaked_2 no_leak "$V_SIMPLE"
+check sync_item_ids_read_by_id grep -q "^read --no-newline op://Agent/$ID_A/password --cache=false$" "$T/op-calls"
+check sync_item_list_call grep -q '^item list --vault Agent --format json --cache=false$' "$T/op-calls"
+check sync_every_op_call_cache_false all "[ -s '$T/op-calls' ]" "! grep -qv -- '--cache=false' '$T/op-calls'"
+check sync_no_ssh_without_push all "[ ! -s '$T/ssh-calls' ]"
+
+# 再跑一次：同樣的值，仍是 exit 0（可重複執行）
+REAL_BACKEND=3 sync_run
+check sync_idempotent all ok_rc "kc_is tok-sops '$V_ALIAS'"
+
+# ---- 環境隔離：OP_*、proxy、XDG_CONFIG_HOME 看不到；HOME 是帳號資料庫的家目錄 ----
+sync_reset
+set_list "$(item "$ID_A" tok-sops)"; set_val "$ID_A" "$V_ALIAS"
+OP_SERVICE_ACCOUNT_TOKEN=DUMMY-NOT-A-SECRET-TOKEN OP_CONNECT_HOST=http://evil.example OP_CONNECT_TOKEN=x OP_ACCOUNT=evil \
+  HTTPS_PROXY=http://evil:1 https_proxy=http://evil:2 HTTP_PROXY=http://evil:3 http_proxy=http://evil:4 \
+  ALL_PROXY=socks5://evil:5 all_proxy=socks5://evil:6 NO_PROXY=x no_proxy=y XDG_CONFIG_HOME="$T/evilxdg" HOME="$T/evilhome" \
+  REAL_BACKEND=3 sync_run
+check sync_env_ok all ok_rc "kc_is tok-sops '$V_ALIAS'" "[ -s '$T/op-env' ]"
+check sync_env_op_vars_hidden all "! grep -q '^OP_' '$T/op-env'" "! grep -qi '_proxy=' '$T/op-env'" "! grep -q '^XDG_CONFIG_HOME=' '$T/op-env'"
+check sync_env_home_pinned all "grep -qx 'HOME=$FAKE_HOME' '$T/op-env'" "! grep -q 'evilhome' '$T/op-env'"
+check sync_env_token_not_leaked all "no_dummy '$T/stdout' '$T/stderr' '$T/op-calls' '$T/op-env'"
+# 對照：直接呼叫 fake op 時，這些變數看得到（確認上面的「看不到」是 broker 清掉的）
+: > "$T/op-env"
+OP_SERVICE_ACCOUNT_TOKEN=x HTTPS_PROXY=y XDG_CONFIG_HOME=z "$T/bin/fake-op" item list > /dev/null 2>&1
+check sync_env_control_visible_without_broker all "grep -q '^OP_SERVICE_ACCOUNT_TOKEN=' '$T/op-env'" "grep -q '^HTTPS_PROXY=' '$T/op-env'" "grep -q '^XDG_CONFIG_HOME=' '$T/op-env'"
+
+# ---- failed：每一種都不碰舊值，其他項目照常處理，最後 exit 1 ----
+sync_reset
+ID_OK=$(mkid 21); ID_BADID=BADID; ID_RF=$(mkid 22); ID_EMPTY=$(mkid 23); ID_LONG=$(mkid 24); ID_ML=$(mkid 25); ID_TR=$(mkid 26)
+ID_NA=$(mkid 27); ID_PUT=$(mkid 28)
+set_list "$(item "$ID_BADID" FAIL_ID)" "$(item "$ID_RF" FAIL_READ)" "$(item "$ID_EMPTY" FAIL_EMPTY)" "$(item "$ID_LONG" FAIL_LONG)" \
+  "$(item "$ID_ML" FAIL_MULTI)" "$(item "$ID_TR" FAIL_TRAIL)" "$(item "$ID_NA" FAIL_NONASCII)" "$(item "$ID_PUT" FAIL_PUT)" "$(item "$ID_OK" GOOD_ONE)"
+V_LONG="DUMMY-NOT-A-SECRET-$(printf 'A%.0s' $(seq 1 1010))"   # 1029 字元，超過 1024
+set_val "$ID_BADID" 'DUMMY-NOT-A-SECRET-NEW'; : > "$OPD/read-fail-$ID_RF"; set_val "$ID_EMPTY" ''; set_val "$ID_LONG" "$V_LONG"
+set_val "$ID_ML" $'DUMMY-NOT-A-SECRET-L1\nDUMMY-NOT-A-SECRET-L2'; set_val "$ID_TR" $'DUMMY-NOT-A-SECRET-TRAIL\n'
+set_val "$ID_NA" $'DUMMY-NOT-A-SECRET-\xc3\xa9'; set_val "$ID_PUT" 'DUMMY-NOT-A-SECRET-NEW'; set_val "$ID_OK" 'DUMMY-NOT-A-SECRET-GOOD'
+for a in FAIL_ID FAIL_READ FAIL_EMPTY FAIL_LONG FAIL_MULTI FAIL_TRAIL FAIL_NONASCII FAIL_PUT; do kc_seed "$a" "$V_OLD"; done
+SEC_FAIL_ACCT=FAIL_PUT REAL_BACKEND=3 sync_run
+check sync_failed_exit_1 bad_rc
+check sync_failed_old_values_unchanged all "kc_is FAIL_ID '$V_OLD'" "kc_is FAIL_READ '$V_OLD'" "kc_is FAIL_EMPTY '$V_OLD'" "kc_is FAIL_LONG '$V_OLD'" \
+  "kc_is FAIL_MULTI '$V_OLD'" "kc_is FAIL_TRAIL '$V_OLD'" "kc_is FAIL_NONASCII '$V_OLD'" "kc_is FAIL_PUT '$V_OLD'"
+check sync_failed_others_still_processed all "kc_is GOOD_ONE DUMMY-NOT-A-SECRET-GOOD" "stderr_has 'synced name=GOOD_ONE'"
+check sync_failed_reported all "stderr_has 'failed name=FAIL_ID'" "stderr_has 'failed name=FAIL_READ'" "stderr_has 'failed name=FAIL_EMPTY'" "stderr_has 'failed name=FAIL_LONG'" \
+  "stderr_has 'failed name=FAIL_MULTI'" "stderr_has 'failed name=FAIL_TRAIL'" "stderr_has 'failed name=FAIL_NONASCII'" "stderr_has 'failed name=FAIL_PUT'" "stderr_has 'synced=1 skipped=0 failed=8'"
+check sync_bad_id_never_read all "! grep -q 'op://Agent/BADID' '$T/op-calls'" "op_read_of $ID_RF"
+check sync_failed_values_not_leaked all "no_dummy '$T/stdout' '$T/stderr' '$T/op-calls' '$T/ssh-calls' '$CALLS'"
+# 超長的值：Keychain 舊值不變（單獨再驗一次，只有這一項）
+sync_reset
+set_list "$(item "$ID_LONG" FAIL_LONG)"; set_val "$ID_LONG" "$V_LONG"; kc_seed FAIL_LONG "$V_OLD"
+REAL_BACKEND=3 sync_run
+check sync_too_long_old_kept all bad_rc "kc_is FAIL_LONG '$V_OLD'" "no_dummy '$T/stdout' '$T/stderr'"
+sync_reset
+set_list "$(item "$ID_RF" FAIL_READ)"; : > "$OPD/read-fail-$ID_RF"; kc_seed FAIL_READ "$V_OLD"
+REAL_BACKEND=3 sync_run
+check sync_read_fail_old_kept all bad_rc "kc_is FAIL_READ '$V_OLD'"
+# sops 探測回 0 與 3 以外的值（加密檔不是可讀的一般檔案）：failed
+sync_reset
+set_list "$(item "$ID_A" tok-sops)" "$(item "$ID_B" NEW_SIMPLE)"; set_val "$ID_A" "$V_ALIAS"; set_val "$ID_B" "$V_SIMPLE"
+mkdir "$FAKE_HOME/dotfile/secrets/agent.enc.yaml"; kc_seed tok-sops "$V_OLD"
+REAL_BACKEND=3 sync_run
+check sync_sops_probe_error_failed all bad_rc "kc_is tok-sops '$V_OLD'" "[ ! -e '$T/kcstore/NEW_SIMPLE' ]" "stderr_has 'failed name=tok-sops'" "! op_read_of $ID_A"
+/bin/rm -rf "$FAKE_HOME/dotfile/secrets/agent.enc.yaml"
+
+# ---- 開頭檢查失敗：整個中止、什麼都不寫、exit 1 ----
+sync_pre_ok_setup() { sync_reset; set_list "$(item "$ID_A" tok-sops)"; set_val "$ID_A" "$V_ALIAS"; }
+abort_ok() { all bad_rc kc_empty no_op_read "[ ! -s '$T/ssh-calls' ] || ! grep -q 'agent-secret put' '$T/ssh-calls'" "no_dummy '$T/stdout' '$T/stderr'"; }
+sync_pre_ok_setup; /bin/rm -f "$TABLE"
+REAL_BACKEND=3 sync_run
+check sync_abort_no_alias_table all abort_ok "[ ! -s '$T/op-calls' ]" "stderr_has 'alias 表'"
+sync_pre_ok_setup; : > "$OPD/list-fail"
+REAL_BACKEND=3 sync_run
+check sync_abort_op_item_list_fails all abort_ok "grep -q '^item list' '$T/op-calls'"
+for bad in 'not json' '{}' '' '"str"' '[1,2'; do
+  sync_pre_ok_setup; printf '%s' "$bad" > "$OPD/list.json"
+  REAL_BACKEND=3 sync_run
+  check "sync_abort_jq_parse_[$bad]" abort_ok
+done
+sync_pre_ok_setup
+REAL_BACKEND=3 broker eval 'AS_OP_CANDS=(/nonexistent/op); as_main sync'; rc=$?
+check sync_abort_op_missing abort_ok
+sync_pre_ok_setup
+REAL_BACKEND=3 broker eval 'AS_JQ_BIN=/nonexistent/jq; as_main sync'; rc=$?
+check sync_abort_jq_missing abort_ok
+for args in 'foo' '--push' '--pull h' '--push h extra'; do
+  sync_pre_ok_setup
+  # shellcheck disable=SC2086
+  REAL_BACKEND=3 sync_run $args
+  check "sync_usage_[$args]" all bad_rc kc_empty no_calls
+done
+# 平台：只支援 macOS
+for plat in Linux "$WIN_UNAME"; do
+  sync_pre_ok_setup
+  UNAME=$plat REAL_BACKEND=0 sync_run
+  check "sync_refused_[$plat]" all bad_rc no_calls "not_called 'put'" "stderr_has 'macOS'"
+  UNAME=$plat REAL_BACKEND=0 sync_run --push myhost
+  check "sync_push_refused_[$plat]" all bad_rc no_calls
+done
+
+# ---- --push ----
+sync_reset
+ID_P1=$(mkid 31); ID_P2=$(mkid 32); ID_PKC=$(mkid 33); ID_PS=$(mkid 34)
+set_list "$(item "$ID_P1" tok-sops)" "$(item "$ID_P2" NEW_SIMPLE)" "$(item "$ID_PKC" tok-kc)" "$(item "$ID_PS" SOPS_HAS)"
+set_val "$ID_P1" "$V_PUSH"; set_val "$ID_P2" "$V_SIMPLE"; set_val "$ID_PKC" 'DUMMY-NOT-A-SECRET-SKIP'; set_val "$ID_PS" 'DUMMY-NOT-A-SECRET-PS'
+printf '%s\n' 'SOPS_HAS: ENC[AES256_GCM,data:FAKE,type:str]' 'sops:' '    age: []' > "$FAKE_HOME/dotfile/secrets/agent.enc.yaml"
+REAL_BACKEND=3 sync_run --push ws-1.example_x
+check push_ok all ok_rc "stderr_has 'synced=3 skipped=1 failed=0'"
+check push_ssh_argv all "grep -qx -- '-T -o BatchMode=yes ws-1.example_x true' '$T/ssh-calls'" \
+  "grep -qx -- '-T -o BatchMode=yes ws-1.example_x ~/dotfile/script/utils/agent-secret put tok-sops' '$T/ssh-calls'" \
+  "grep -qx -- '-T -o BatchMode=yes ws-1.example_x ~/dotfile/script/utils/agent-secret put NEW_SIMPLE' '$T/ssh-calls'"
+check push_value_only_on_stdin all "[ \"\$(cat '$SSHD/in-tok-sops')\" = '$V_PUSH' ]" "[ \"\$(cat '$SSHD/in-NEW_SIMPLE')\" = '$V_SIMPLE' ]"
+check push_value_not_in_argv_stdout_stderr no_leak "$V_PUSH"
+check push_value_not_in_argv_stdout_stderr_2 no_leak "$V_SIMPLE"
+check push_local_keychain_untouched all kc_empty "not_called '^security -i'"
+check push_sops_check_left_to_remote all "[ -f '$SSHD/in-SOPS_HAS' ]" "! grep -q 'skipped name=SOPS_HAS' '$T/stderr'"
+check push_keychain_only_skipped all "[ ! -e '$SSHD/in-tok-kc' ]" "stderr_has 'skipped name=tok-kc'" "! op_read_of $ID_PKC"
+check push_ssh_check_before_op all "[ \"\$(head -1 '$T/ssh-calls')\" = '-T -o BatchMode=yes ws-1.example_x true' ]"
+check push_op_cache_false all "[ -s '$T/op-calls' ]" "! grep -qv -- '--cache=false' '$T/op-calls'"
+# host 格式：拒絕，什麼都不寫、不連線、不呼叫 op
+for h in '-oProxyCommand=x' 'user@host' '' 'a b' '-h' '.dot' '_x' 'a;b' 'host$(x)' 'h/x'; do
+  sync_reset; set_list "$(item "$ID_A" tok-sops)"; set_val "$ID_A" "$V_ALIAS"
+  REAL_BACKEND=3 sync_run --push "$h"
+  check "push_host_rejected_[$h]" all bad_rc kc_empty no_calls "no_dummy '$T/stdout' '$T/stderr'"
+done
+sync_reset; set_list "$(item "$ID_A" tok-sops)"; set_val "$ID_A" "$V_ALIAS"
+REAL_BACKEND=3 sync_run --push $'host\n'
+check push_host_trailing_newline_rejected all bad_rc kc_empty no_calls
+# 連線檢查失敗：中止、不呼叫 op
+sync_reset; set_list "$(item "$ID_A" tok-sops)"; set_val "$ID_A" "$V_ALIAS"; : > "$SSHD/check-fail"
+REAL_BACKEND=3 sync_run --push myhost
+check push_check_fail_aborts all bad_rc kc_empty "[ ! -s '$T/op-calls' ]" "[ ! -e '$SSHD/in-tok-sops' ]" "grep -qx -- '-T -o BatchMode=yes myhost true' '$T/ssh-calls'" "[ \"\$(wc -l < '$T/ssh-calls' | tr -d ' ')\" = 1 ]"
+# 單一項目的 ssh（遠端 put）非 0：該項目 failed，其他照常，最後 exit 1
+sync_reset
+set_list "$(item "$ID_P1" tok-sops)" "$(item "$ID_P2" NEW_SIMPLE)"; set_val "$ID_P1" "$V_PUSH"; set_val "$ID_P2" "$V_SIMPLE"; : > "$SSHD/fail-tok-sops"
+REAL_BACKEND=3 sync_run --push myhost
+check push_one_fails_others_continue all bad_rc "stderr_has 'failed name=tok-sops'" "stderr_has 'synced name=NEW_SIMPLE'" "stderr_has 'synced=1 skipped=0 failed=1'" \
+  "[ \"\$(cat '$SSHD/in-NEW_SIMPLE')\" = '$V_SIMPLE' ]" kc_empty "no_leak '$V_PUSH'"
+# 遠端的錯誤訊息裡的控制字元不會原樣印到終端機
+sync_reset
+set_list "$(item "$ID_P1" tok-sops)"; set_val "$ID_P1" "$V_PUSH"; : > "$SSHD/fail-tok-sops"
+REAL_BACKEND=3 sync_run --push myhost
+check push_remote_error_sanitized all bad_rc "stderr_has 'remote refused tok-sops'" "! grep -q \$'\\033' '$T/stderr'"
+
+# 還原成其他區段預期的狀態
+sync_table; default_table
+/bin/rm -rf "$OPD" "$SSHD" "$T/kcstore" "$FAKE_HOME/dotfile/secrets/agent.enc.yaml"
+fi
 
 [ $fail = 0 ] && echo "all passed ($n cases)"; exit $fail

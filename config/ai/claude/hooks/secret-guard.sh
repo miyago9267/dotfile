@@ -8,6 +8,11 @@
 #     unlock-keychain（含唯一前綴寫法），以及 security -i（-p 隱含 -i）
 #   - sec show、sec export、sec edit
 #   - agent-secret edit、agent-secret2 edit（互動式編輯在 agent 手上沒有正當用途，不論 EDITOR 為何）
+#   - agent-secret sync、agent-secret2 sync（含 --push）：1Password 同步會跳 Touch ID 並寫入 Keychain 或
+#     工作站，只由 Miyago 在自己的終端機跑
+#   - op（1Password CLI）預設拒絕：開頭的非選項 word 組成的子指令（一到兩個 word）不在放行清單就擋。
+#     放行 --version、--help、help、whoami、account list、vault list、completion。op --account x ... 這類
+#     帶值的全域旗標會因此被擋（接受這個誤判）；op item list 也擋，因為會把項目標題與網址帶進 context
 #   - 任何目標檔在 ~/dotfile/secrets/ 底下的 sops（解密、編輯、加密都算；--version、--help 沒有目標檔）
 #   - 指令參數或 redirect 指到私鑰與憑證檔（cat、cp、scp、tar、curl -F @… 都算）：
 #     ~/.ssh 底下 config、config.d、known_hosts*、authorized_keys*、*.pub 以外的檔案與 ~/.ssh 本身；
@@ -24,16 +29,19 @@
 guard_secret() {
 set -uo pipefail
 # 快速排除：命中只會來自 kubectl / gcloud / security / sec / agent-secret / sops 這些字面，
-# 或憑證路徑的片段（.ssh .age .aws .kube gh，secrets 已含在 sec 裡）；cwd 一起看，相對路徑才抓得到（引號拆開的字先接回）
+# 或憑證路徑的片段（.ssh .age .aws .kube gh，secrets 已含在 sec 裡），或獨立的 word op（sops、open、--option 不算）；
+# cwd 一起看，相對路徑才抓得到（引號拆開的字先接回）
 _q=$(printf '%s %s' "$cmd" "$cwd" | tr -d "'\"\\\\\n")
+# op 要看詞界：換行與 \ 換成空白（C:\Tools\op.exe、換行後的 op），引號去掉
+_op=${cmd//$'\n'/ }; _op=${_op//\'/}; _op=${_op//\"/}; _op=${_op//\\/ }
 [[ $_q == *kubectl* || $_q == *gcloud* || $_q == *sec* || $_q == *sops* || $_q == *.ssh* || $_q == *.age* \
-  || $_q == *.aws* || $_q == *.kube* || $_q == *gh* ]] || exit 0
+  || $_q == *.aws* || $_q == *.kube* || $_q == *gh* || " $_op " =~ (^|[^[:alnum:]_])op($|[^[:alnum:]_]) ]] || exit 0
 user=$(id -un 2>/dev/null || true)
 
 # 比對策略：依 shell 引號規則把指令切成「段」（; & | 換行 ( ) $( ` 分段，引號內不分段），
 # 每段跳過前置的 VAR=值、shell 關鍵字、開頭的 redirect，以及 command/env/sudo/xargs 這類包裝
 # （含它們帶值的選項），取執行檔的 basename；執行檔是 shell 時改看它後面的腳本路徑。
-# 是 kubectl / gcloud / security / sec / agent-secret / sops 才看後面的 word。
+# 是 kubectl / gcloud / security / sec / agent-secret / op / sops 才看後面的 word。
 # 引號內只是提及的字串因此不會命中。
 # heredoc（<<W、<<'W'、<<"W"、<<-W）的內文不是指令，整段跳過。只有後面確實找得到結束行才跳；
 # $(( )) 與 (( )) 內的 << 是位移，不算 heredoc。內文真的會被執行時也不跳，照一般指令逐行檢查：
@@ -177,7 +185,7 @@ function check(   i) {
   if (i) checkcmd(i)
   if (hit == "") hit = credcheck(i)
 }
-function checkcmd(i,   j, b, x, st, flag, k) {
+function checkcmd(i,   j, b, x, st, flag, k, ns, s1, s2, ok, sb) {
   b = base(words[i])
   if (b in shells) {
     # bash script args：把腳本當成指令看。-c 的字串看不到（主動規避，non-goal）
@@ -220,6 +228,20 @@ function checkcmd(i,   j, b, x, st, flag, k) {
   } else if (b == "agent-secret" || b == "agent-secret2") {
     x = (i + 1 <= nw) ? words[i + 1] : ""
     if (x == "edit") hit = b " edit 會把解密後的 secret 交給編輯器（EDITOR 可以是任何會印出內容的程式）"
+    else if (x == "sync") hit = b " sync 會跳 Touch ID 並把 1Password 的值寫進 Keychain 或工作站，只由 Miyago 在自己的終端機跑"
+  } else if (b == "op") {
+    # 預設拒絕：取開頭兩個非選項 word 當子指令；只放行 --version、--help（第一個參數）與放行清單
+    ns = 0; s1 = ""; s2 = ""; ok = 0
+    for (j = i + 1; j <= nw && ns < 2; j++) {
+      x = words[j]
+      if (x ~ /^[0-9]*(>|>>|<|>&)$/) { j++; continue }   # redirect 與目標分開寫
+      if (x ~ /^[0-9]*[<>]/) continue
+      if (x ~ /^-/) { if (ns == 0 && (x == "--version" || x == "--help")) { ok = 1; break }; continue }
+      if (++ns == 1) s1 = x; else s2 = s1 " " x
+    }
+    if (!ok && (s1 == "help" || s1 == "whoami" || s1 == "completion" || s2 == "account list" || s2 == "vault list")) ok = 1
+    sb = (ns == 2) ? s2 : s1
+    if (!ok) hit = "op " sb " 不在放行清單，會讀取或操作 1Password（只放行 --version、--help、help、whoami、account list、vault list、completion）"
   } else if (b == "sops") {
     for (j = i + 1; j <= nw; j++) {
       if (insecrets(words[j])) { hit = "sops 操作 ~/dotfile/secrets/ 底下的檔案會解密或開啟個人 secret（改用 agent-secret run 注入）"; break }

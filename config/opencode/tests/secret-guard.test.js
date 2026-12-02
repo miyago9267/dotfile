@@ -49,6 +49,12 @@ describe("經真正的 adapter 與 secret-guard.sh", () => {
     ["security find-generic-password -s x -w", "security find-generic-password"],
     ["cd /tmp && sec show", "sec show"],
     ["agent-secret2 edit", "agent-secret2 edit"],
+    ["agent-secret sync", "agent-secret sync"],
+    ["agent-secret2 sync --push h", "agent-secret2 sync"],
+    ["op read op://Agent/x/password", "op read"],
+    ["/opt/homebrew/bin/op run -- env", "op run"],
+    ["command op item list", "op item list"],
+    ["op --account x item get y", "op"],
     ["sops -d ~/dotfile/secrets/agent.enc.yaml", "sops"],
   ];
   for (const [command, fragment] of denied) {
@@ -63,6 +69,12 @@ describe("經真正的 adapter 與 secret-guard.sh", () => {
     "ls -la",
     "kubectl config view",
     "agent-secret2 run gitlab-token -- /opt/homebrew/bin/glab mr list",
+    "op whoami",
+    "op vault list",
+    "op --version",
+    "sops --version",
+    "open .",
+    'echo "op read"',
     'echo "sec show; gcloud auth print-access-token"',
     "sops -d other.enc.yaml",
   ];
