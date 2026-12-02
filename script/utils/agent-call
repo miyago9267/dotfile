@@ -32,6 +32,7 @@ Run options:
   --timeout-seconds N      Provider timeout, 1-900 seconds (default: 120).
   --state-dir DIR          Job state directory (default: $TMPDIR/miyago-agent-call).
   --background             Return a job record without waiting for the provider.
+  --model NAME             Model for --runtime agy only (letters, digits, ., _, -).
 
 The runner always uses read-only provider modes and never enables a bypass flag.
 EOF
@@ -77,6 +78,7 @@ load_job_config() {
   CONFIG_FILE="$job_dir/config.json"
   METADATA_FILE="$job_dir/metadata.json"
   RUNTIME="$($JQ_BIN -r '.runtime' "$CONFIG_FILE")"
+  MODEL="$($JQ_BIN -r '.model // ""' "$CONFIG_FILE")"
   CWD="$($JQ_BIN -r '.cwd' "$CONFIG_FILE")"
   PROMPT_FILE="$($JQ_BIN -r '.prompt_file' "$CONFIG_FILE")"
   OUTPUT_FILE="$($JQ_BIN -r '.output_file' "$CONFIG_FILE")"
@@ -93,6 +95,7 @@ write_metadata() {
   local error_file="$6"
   local timeout_seconds="$7"
   local prompt_bytes="$8"
+  local model="$9"
   local job_id
   local created_at
 
@@ -107,8 +110,10 @@ write_metadata() {
     --arg error_file "$error_file" \
     --arg timeout_seconds "$timeout_seconds" \
     --arg prompt_bytes "$prompt_bytes" \
+    --arg model "$model" \
     --arg created_at "$created_at" \
     '{schema_version: 1, job_id: $job_id, runtime: $runtime, mode: "read-only",
+      model: (if $model == "" then null else $model end),
       cwd: $cwd, prompt_file: $prompt_file, prompt_bytes: ($prompt_bytes|tonumber),
       output_file: $output_file, error_file: $error_file,
       timeout_seconds: ($timeout_seconds|tonumber), status: "queued",
@@ -178,8 +183,13 @@ run_provider() {
 
   case "$RUNTIME" in
     agy)
-      "$PROVIDER_BIN" -p "$prompt" --output-format json --mode plan \
-        --print-timeout "${TIMEOUT_SECONDS}s"
+      if [ -n "${MODEL:-}" ]; then
+        "$PROVIDER_BIN" -p "$prompt" --output-format json --mode plan \
+          --print-timeout "${TIMEOUT_SECONDS}s" --model "$MODEL"
+      else
+        "$PROVIDER_BIN" -p "$prompt" --output-format json --mode plan \
+          --print-timeout "${TIMEOUT_SECONDS}s"
+      fi
       ;;
     codex)
       printf '%s\n' "$prompt" | "$PROVIDER_BIN" exec \
@@ -282,6 +292,7 @@ create_job() {
   local output_file="$4"
   local timeout_seconds="$5"
   local state_dir="$6"
+  local model="${7:-}"
   local prompt_bytes
   local error_file
 
@@ -318,12 +329,14 @@ create_job() {
     --arg output_file "$output_file" \
     --arg error_file "$error_file" \
     --arg timeout_seconds "$timeout_seconds" \
+    --arg model "$model" \
     '{schema_version: 1, runtime: $runtime, cwd: $cwd, prompt_file: $prompt_file,
       output_file: $output_file, error_file: $error_file,
-      timeout_seconds: ($timeout_seconds|tonumber)}' \
+      timeout_seconds: ($timeout_seconds|tonumber),
+      model: (if $model == "" then null else $model end)}' \
     >"$JOB_DIR/config.json"
   write_metadata "$JOB_DIR" "$runtime" "$cwd" "$prompt_file" "$output_file" \
-    "$error_file" "$timeout_seconds" "$prompt_bytes"
+    "$error_file" "$timeout_seconds" "$prompt_bytes" "$model"
 }
 
 run_command() {
@@ -334,6 +347,8 @@ run_command() {
   local timeout_seconds="$DEFAULT_TIMEOUT_SECONDS"
   local state_dir="${AGENT_CALL_STATE_DIR:-${TMPDIR:-/tmp}/miyago-agent-call}"
   local background=0
+  local model=''
+  local model_given=0
   local worker_rc
   local worker_pid
 
@@ -373,6 +388,15 @@ run_command() {
         background=1
         shift
         ;;
+      --model)
+        [ "$#" -ge 2 ] || die 'missing value for --model'
+        case "$2" in
+          -*) die 'missing value for --model' ;;
+        esac
+        model="$2"
+        model_given=1
+        shift 2
+        ;;
       --help|-h)
         usage
         return 0
@@ -386,7 +410,13 @@ run_command() {
   [ -n "$runtime" ] || die '--runtime is required'
   [ -n "$cwd" ] || die '--cwd is required'
   [ -n "$prompt_file" ] || die '--prompt-file is required'
-  create_job "$runtime" "$cwd" "$prompt_file" "$output_file" "$timeout_seconds" "$state_dir"
+  if [ "$model_given" -eq 1 ]; then
+    [ "$runtime" = agy ] || die '--model is only supported with --runtime agy'
+    case "$model" in
+      ''|*[!A-Za-z0-9._-]*) die "invalid model name: $model" ;;
+    esac
+  fi
+  create_job "$runtime" "$cwd" "$prompt_file" "$output_file" "$timeout_seconds" "$state_dir" "$model"
 
   if [ "$background" -eq 1 ]; then
     nohup "$SCRIPT_PATH" __worker --job-dir "$JOB_DIR" \
@@ -399,7 +429,7 @@ run_command() {
     touch "$JOB_DIR/launch.ready"
     "$JQ_BIN" -c --arg job_dir "$JOB_DIR" \
       '{job_id, job_dir: $job_dir, runtime, mode, status, timeout_seconds,
-       output_file, error_file, worker_pid}' "$JOB_DIR/metadata.json"
+       output_file, error_file, worker_pid, model}' "$JOB_DIR/metadata.json"
     return 0
   fi
 

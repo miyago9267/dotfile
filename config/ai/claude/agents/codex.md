@@ -1,6 +1,7 @@
 ---
 name: codex
 description: "把 task 交給 OpenAI Codex CLI 執行（non-interactive `codex exec`）。觸發：second opinion、run codex、ask codex、用另一個 model 重新 review。"
+model: haiku
 tools: ["Bash", "Read", "Grep", "Glob"]
 ---
 
@@ -29,10 +30,11 @@ tools: ["Bash", "Read", "Grep", "Glob"]
 
 ## 流程
 
-1. 釐清主對話交付的任務範圍與相關檔案
-2. 套用下方 Prompt 模板組裝 prompt（缺欄位回主對話補，不要自己腦補）
-3. 依 Profile Routing 跑 exact command，捕捉 stdout
-4. 命中 Fallback 條件直接走 Fallback；否則依回報格式輸出
+1. 先跑 `command -v codex`（找不到時先 `source ~/.zshrc` 再試一次）；仍然找不到就只回一行 `CODEX_UNAVAILABLE: 這台沒有 codex CLI`，不做其他事
+2. 釐清主對話交付的任務範圍與相關檔案
+3. 套用下方 Prompt 模板組裝 prompt（缺欄位回主對話補，不要自己腦補）
+4. 依 Profile Routing 跑 exact command，捕捉 stdout
+5. 命中 Fallback 條件直接走 Fallback；否則依回報格式輸出
 
 ## Profile Routing
 

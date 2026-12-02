@@ -82,4 +82,50 @@ cancel_result="$("$RUNNER" cancel --job-dir "$cancel_job_dir")"
 assert_field "$cancel_result" '.status' cancelled
 assert_field "$cancel_result" '.reason' cancelled
 
+ARGS_LOG="$TEST_DIR/agy-args.txt"
+MODEL_BIN="$TEST_DIR/provider-model"
+cat >"$MODEL_BIN" <<EOF
+#!/bin/sh
+printf '%s\n' "\$@" >"$ARGS_LOG"
+exit 0
+EOF
+chmod +x "$MODEL_BIN"
+
+model_record="$(AGENT_CALL_AGY_BIN="$MODEL_BIN" "$RUNNER" run \
+  --runtime agy --cwd "$DOTFILE_DIR" --prompt-file "$PROMPT_FILE" \
+  --state-dir "$TEST_DIR/model-state" --timeout-seconds 5 --model gemini-4-neon-high)"
+assert_field "$model_record" '.status' succeeded
+assert_field "$model_record" '.model' gemini-4-neon-high
+awk 'prev == "--model" && $0 == "gemini-4-neon-high" { found = 1 } { prev = $0 } END { exit !found }' "$ARGS_LOG" || {
+  printf 'agent-call test: agy did not receive --model gemini-4-neon-high\n' >&2
+  exit 1
+}
+
+set +e
+model_reject_output="$("$RUNNER" run --runtime codex --cwd "$DOTFILE_DIR" \
+  --prompt-file "$PROMPT_FILE" --state-dir "$TEST_DIR/model-reject-state" \
+  --model gemini-4-neon-high 2>&1)"
+model_reject_rc=$?
+set -e
+[ "$model_reject_rc" -eq 2 ]
+printf '%s\n' "$model_reject_output" | grep -q 'only supported with --runtime agy'
+
+set +e
+model_flag_output="$(AGENT_CALL_AGY_BIN="$MODEL_BIN" "$RUNNER" run \
+  --runtime agy --cwd "$DOTFILE_DIR" --prompt-file "$PROMPT_FILE" \
+  --state-dir "$TEST_DIR/model-flag-state" --model --background 2>&1)"
+model_flag_rc=$?
+set -e
+[ "$model_flag_rc" -eq 2 ]
+printf '%s\n' "$model_flag_output" | grep -q 'missing value for --model'
+
+background_model_record="$(AGENT_CALL_AGY_BIN="$MODEL_BIN" "$RUNNER" run \
+  --runtime agy --cwd "$DOTFILE_DIR" --prompt-file "$PROMPT_FILE" \
+  --state-dir "$TEST_DIR/background-model-state" --timeout-seconds 5 \
+  --model gemini-4-neon-high --background)"
+assert_field "$background_model_record" '.model' gemini-4-neon-high
+background_model_job_dir="$(printf '%s\n' "$background_model_record" | jq -r '.job_dir')"
+background_model_result="$("$RUNNER" wait --job-dir "$background_model_job_dir" --wait-seconds 10)"
+assert_field "$background_model_result" '.status' succeeded
+
 printf 'agent-call tests: ok\n'
