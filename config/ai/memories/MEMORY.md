@@ -49,6 +49,10 @@
 ## References
 
 - Public reference projects：AgentGal 與 Project AIRI。
+- 個人記帳在 Notion「收支列表」：`2026 收支` 每筆要手動掛 `月結`（該月頁）與 `預算`（用途頁），沒掛就不會進
+  `2026 月結` 的「每月總覽」總支出。電子發票匯出的 Figma、GitHub、Akamai(Linode) 是美金，已用台幣記在固定支出或單筆裡。
+- GitHub Copilot（Student 方案）超額會收費：PR 上請 Copilot review 會扣 AI credits。2026-11-28 已把 5 個 Copilot budget
+  都設成 $0 並開啟「達上限停用」，所以 Copilot review 和 `github-copilot/*` 模型用完免費額度就會被擋下。
 - Shared memory 不能取代 knowledge base；project decisions、architecture、
   incidents 與 domain rules 若已安裝 `$knowledge-base-router` 才透過它 routing；
   未安裝時直接查 repo 與本機文件，不視為錯誤。
