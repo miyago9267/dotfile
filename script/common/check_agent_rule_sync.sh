@@ -5,7 +5,7 @@ set -euo pipefail
 
 dotfile_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source_file="$dotfile_dir/config/ai/AGENTS.md"
-personal_model_file="$dotfile_dir/../Project/AI/agent-workspace/personal-model/PROFILE.md"
+personal_model_file="$dotfile_dir/config/ai/personal-model/PROFILE.md"
 codex_active_file="$dotfile_dir/config/ai/generated/codex/AGENTS.md"
 claude_active_file="$dotfile_dir/config/ai/generated/claude/AGENTS.md"
 gemini_active_file="$dotfile_dir/config/ai/generated/gemini/GEMINI.md"

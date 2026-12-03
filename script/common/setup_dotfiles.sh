@@ -4,7 +4,6 @@ G="\033[1;32m"
 N="\033[0m"
 echo "${Y}Building link to dotfiles${N}"
 dotfile_dir="${MIYAGO_DOTFILE_ROOT:-$HOME/dotfile}"
-workspace_dir="${MIYAGO_AGENT_WORKSPACE_ROOT:-$dotfile_dir/../Project/AI/agent-workspace}"
 config_root="${XDG_CONFIG_HOME:-$HOME/.config}"
 mkdir -p "$config_root" "$config_root/ghostty" "$config_root/miyago-agent/personal-model"
 
@@ -51,7 +50,7 @@ fi
 # OpenCode reads these stable, runtime-neutral paths. The links preserve one
 # canonical source while keeping config files portable across machines.
 link "$dotfile_dir/config/ai/AGENTS.md" "$config_root/miyago-agent/AGENTS.md"
-personal_model="$workspace_dir/personal-model/PROFILE.md"
+personal_model="$dotfile_dir/config/ai/personal-model/PROFILE.md"
 if [ -e "$personal_model" ]; then
   link "$personal_model" "$config_root/miyago-agent/personal-model/PROFILE.md"
 else
@@ -74,6 +73,9 @@ fi
 
 # Orca 會改寫 symlink 進 dotfile 的 config；commit 時用 clean filter 移除，working copy 保留。
 if [ -d "$dotfile_dir/.git" ]; then
-  git -C "$dotfile_dir" config filter.strip-orca.clean "python3 script/common/strip_orca.py"
+  git -C "$dotfile_dir" config filter.strip-orca.clean "python3 script/common/strip_orca.py %f"
   echo "  ${G}[OK]${N} git filter strip-orca"
+  # 多台機器 pull 不產生 merge commit；Claude 會寫回 settings.json，需 autoStash
+  git -C "$dotfile_dir" config pull.rebase true
+  git -C "$dotfile_dir" config rebase.autoStash true
 fi
