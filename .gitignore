@@ -451,3 +451,6 @@ config/opencode/plugins/orca-opencode-status-tui/
 config/ai/claude/coralline/toks-*
 config/ai/claude/coralline/git/
 config/ai/claude/coralline/*.bak.*
+
+# 本機 Claude 權限設定，不進版控
+.claude/settings.local.json

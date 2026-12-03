@@ -82,8 +82,8 @@ jq -r '.enabledPlugins | to_entries[] | select(.value) | .key' \
     - `claude-plugin/`、`codex-plugin/`
   - `bash/.bashrc`
   - `zsh/`：`.zshrc`、`.zshenv`、`.p10k.zsh`、`alias.sh`、`.zshrc.d/`
-  - `vim/`：`.vimrc`、`base.vim`、`init.vim`
-  - `nvim/`：`init.lua`、`lua/config/`、`lua/plugins.lua`、`lazy-lock.json`、`pack/`
+  - `vim/`：`.vimrc`、`base.vim`、`keymaps.vim`
+  - `nvim/`：`init.lua`、`lua/config/`、`lua/plugins.lua`、`lazy-lock.json`、`KEYBINDINGS.md`
   - `git/.gitconfig`
   - `ssh/config`
   - `tmux/`：`base.conf`、`nvim-extension.conf`
