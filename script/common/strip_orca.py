@@ -3,7 +3,14 @@
 
 Orca 會直接改寫 symlink 到 dotfile 的 config；本 filter 讓 commit 只保留可攜內容，
 working copy 仍保留 Orca 設定。輸入不是 JSON 時原樣輸出。
-用法：python3 strip_orca.py < file > cleaned
+
+另外，檔名（git filter 的 %f）是 config/ai/claude/settings.json 時，會處理 Claude Code
+寫回的執行期狀態：
+- model 若存在，一律寫成 "opus[1m]"（/model 切換不進版控）
+- 頂層的 autoMode、remoteControlAtStartup、autoCompactEnabled 直接移除
+其他檔案不受影響。
+
+用法：python3 strip_orca.py [檔名] < file > cleaned
 """
 import json
 import re
@@ -11,6 +18,9 @@ import sys
 
 ORCA = re.compile(r"\.orca/|ORCA_|orca-opencode-status")
 DROP = object()
+CLAUDE_SETTINGS = "config/ai/claude/settings.json"
+CLAUDE_MODEL = "opus[1m]"
+CLAUDE_RUNTIME_KEYS = ("autoMode", "remoteControlAtStartup", "autoCompactEnabled")
 
 
 def is_orca(value):
@@ -50,6 +60,11 @@ def main():
         sys.stdout.write(text)
         return
     data = clean(data)
+    if len(sys.argv) > 1 and sys.argv[1] == CLAUDE_SETTINGS and isinstance(data, dict):
+        if "model" in data:
+            data["model"] = CLAUDE_MODEL
+        for key in CLAUDE_RUNTIME_KEYS:
+            data.pop(key, None)
     sys.stdout.write(json.dumps({} if data is DROP else data, indent=2, ensure_ascii=False) + "\n")
 
 
