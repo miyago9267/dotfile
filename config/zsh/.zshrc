@@ -166,3 +166,6 @@ unset -f __zshrc_prepend_path_if_dir 2>/dev/null
 
 # Added by Antigravity IDE
 [ -d "$HOME/.antigravity-ide/antigravity-ide/bin" ] && export PATH="$HOME/.antigravity-ide/antigravity-ide/bin:$PATH"
+
+# herdr forwards kitty graphics, but Claude Code plugins cannot detect it
+[[ "$(ps -o comm= -p $PPID 2>/dev/null)" == *herdr-core ]] && export CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1
