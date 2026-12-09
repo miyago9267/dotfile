@@ -25,6 +25,8 @@ brew bundle --file=~/dotfile/Brewfile
 sh ~/dotfile/script/macos/defaults.sh
 ```
 
+Spicetify：spicetify backup apply（Spotify 更新後重跑；還原用 spicetify restore）
+
 Windows：
 
 ```powershell
