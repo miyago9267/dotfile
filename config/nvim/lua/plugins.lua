@@ -389,6 +389,23 @@ return {
     end,
   },
   {
+    -- 開機畫面：無參數啟動時顯示頭貼像素圖、快捷鍵與最近檔案
+    "folke/snacks.nvim",
+    priority = 1000,
+    lazy = false,
+    opts = {
+      dashboard = {
+        enabled = true,
+        sections = {
+          { section = "terminal", cmd = "cat ~/.config/fastfetch/logo.txt; sleep .1", height = 28, width = 146, padding = 1 },
+          { section = "keys", gap = 1, padding = 1 },
+          { icon = vim.fn.nr2char(0xf1da) .. " ", title = "Recent Files", section = "recent_files", indent = 2, padding = 1 },
+          { section = "startup" },
+        },
+      },
+    },
+  },
+  {
     -- 固定區塊版面：左 tree、右 agent dock、底部面板；編輯器欄以外的視窗由 edgy 搬進對應區塊
     -- 單一插槽（同區只顯示一個）由 config.layout 在各開窗入口處理，不靠 edgy
     "folke/edgy.nvim",
