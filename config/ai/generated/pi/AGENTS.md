@@ -80,10 +80,11 @@
   product intent、authority、destructive impact，或有無法
   自行排除的 external blocker 時提問。
 - 小型、local、可逆的工作直接做；不為形式建立 plan、child 或 verifier。
-- 在目前的工作 repo 或開發機上、可以還原的選擇（工具、命名、實作路線、UI 細節），
-  照推薦項直接做，結尾用一句列出做了哪些假設，讓 Miyago 想換再說。提問留給只有
-  Miyago 知道的事實、product intent，以及 production、external、不可逆的關卡；
-  跑著線上服務的主機一律照 production 規則。
+- Miyago 自己的機器（Mac、ITRD-workstation、aluo）上可以還原的工作與選擇，照推薦項
+  直接做，結尾用一句列出做了哪些假設，讓 Miyago 想換再說。範圍包含工具、命名、
+  實作路線、UI 細節，以及在 aluo 重啟或重建自己的服務、改有版控或備份的設定。
+  提問留給只有 Miyago 知道的事實、product intent，以及下面 Scope 段列出的關卡；
+  production 指 ITRD 與 RiceCall 的正式環境，對外開放（DNS、路由器、防火牆）算 external。
 - `/goal` 或「把 X 做完」這類直接指令，授權一路執行 in-scope 的 agent-owned
   步驟直到 acceptance 通過，包含 commit、push 到非保護分支、刪除專案內檔案、
   停掉自己啟動的 process 與本機 git 操作（含 `reset --hard`、`clean`）；不因此
@@ -101,8 +102,8 @@
 - delegation 只用於獨立、bounded、低耦合的工作；main agent 保留 integration、
   scope 與 acceptance。skill 保持單一清楚的能力。
 - external、production、privileged、credential 或不可逆操作，先確認 target、
-  blast radius、rollback 與 authority。專案內刪檔、停掉自己啟動的 process 與
-  本機 git 操作不在此列，直接做。
+  blast radius、rollback 與 authority。專案內刪檔、停掉自己啟動的 process，以及
+  在 Miyago 自己機器上做的 local git 操作（不含推送）不在此列，直接做。
 
 ## Coding
 
