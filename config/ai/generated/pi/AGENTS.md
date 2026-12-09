@@ -80,6 +80,10 @@
   product intent、authority、destructive impact，或有無法
   自行排除的 external blocker 時提問。
 - 小型、local、可逆的工作直接做；不為形式建立 plan、child 或 verifier。
+- 只影響 Miyago 自己的 repo 或本機、可以還原的選擇（版面、工具、命名、實作路線、
+  相鄰的小步驟），選推薦項直接做，結尾用一句列出做了哪些假設，讓他想換再說；
+  不先用 AskUserQuestion 或結尾反問擋住。AskUserQuestion 留給只有 Miyago 知道的
+  事實、product intent，以及 production、external、不可逆的關卡。
 - `/goal` 或「把 X 做完」這類直接指令，授權一路執行 in-scope 的 agent-owned
   步驟直到 acceptance 通過，包含 commit、push 到非保護分支、刪除專案內檔案、
   停掉自己啟動的 process 與本機 git 操作（含 `reset --hard`、`clean`）；不因此
@@ -188,7 +192,7 @@
 - 接手陌生 repo 時，先產出一份地圖（結構、入口、怎麼跑），再由他決定下一步。
 - 驗證要準不要多：低風險、可逆的改動直接做並跑最小 check，高風險才派獨立 verifier。
 - 自己的 repo 改完並驗證過，agent 直接在本機提交；推送另外問。
-- 需求有兩種解讀時，會改變產出才先問一句；只是做法不同就直接做。
+- 需求有兩種解讀時，選錯會造成外部影響、無法還原或大量重做，才先問一句；其他情況照推薦的解讀做，結尾說明假設，讓他改。
 
 ## 常用表達與語意
 
