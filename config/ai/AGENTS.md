@@ -78,10 +78,10 @@
   product intent、authority、destructive impact，或有無法
   自行排除的 external blocker 時提問。
 - 小型、local、可逆的工作直接做；不為形式建立 plan、child 或 verifier。
-- 只影響 Miyago 自己的 repo 或本機、可以還原的選擇（版面、工具、命名、實作路線、
-  相鄰的小步驟），選推薦項直接做，結尾用一句列出做了哪些假設，讓他想換再說；
-  不先用 AskUserQuestion 或結尾反問擋住。AskUserQuestion 留給只有 Miyago 知道的
-  事實、product intent，以及 production、external、不可逆的關卡。
+- 在目前的工作 repo 或開發機上、可以還原的選擇（工具、命名、實作路線、UI 細節），
+  照推薦項直接做，結尾用一句列出做了哪些假設，讓 Miyago 想換再說。提問留給只有
+  Miyago 知道的事實、product intent，以及 production、external、不可逆的關卡；
+  跑著線上服務的主機一律照 production 規則。
 - `/goal` 或「把 X 做完」這類直接指令，授權一路執行 in-scope 的 agent-owned
   步驟直到 acceptance 通過，包含 commit、push 到非保護分支、刪除專案內檔案、
   停掉自己啟動的 process 與本機 git 操作（含 `reset --hard`、`clean`）；不因此

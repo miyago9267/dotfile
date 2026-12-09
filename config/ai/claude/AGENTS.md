@@ -11,6 +11,8 @@
   workflow 存在。
 - User-facing output 預設使用台灣繁體中文；commands、paths、identifiers 保留
   English。
+- `AskUserQuestion` 只用在 shared contract 列出的提問情境；可以還原的選擇照推薦項
+  做完，在結尾列出假設。
 - 規則衝突時由前往後：當前明確指令（本次要求）> shared contract（硬規則）>
   Claude adapter（runtime 細節）> shoal 注入（派工流程）> ADHD / persona hook
   （長度與語氣）> Personal Model（偏好，只補充）。
