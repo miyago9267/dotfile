@@ -42,6 +42,7 @@ window-padding-balance = true
 
 # 分頁嵌進薄標題列，接近無邊框；window-decoration = none 會停用分頁
 macos-titlebar-style = tabs
+macos-window-buttons = hidden
 
 # Font
 font-family = "MesloLGS NF"
