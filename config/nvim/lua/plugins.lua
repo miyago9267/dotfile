@@ -389,7 +389,7 @@ return {
     end,
   },
   {
-    -- 開機畫面：無參數啟動時顯示頭貼像素圖、快捷鍵與最近檔案
+    -- 開機畫面：無參數啟動時用 chafa 渲染 Monika 原圖、快捷鍵與最近檔案
     "folke/snacks.nvim",
     priority = 1000,
     lazy = false,
@@ -397,7 +397,7 @@ return {
       dashboard = {
         enabled = true,
         sections = {
-          { section = "terminal", cmd = "cat ~/.config/fastfetch/logo.txt; sleep .1", height = 28, width = 146, padding = 1 },
+          { section = "terminal", cmd = "chafa --format symbols --symbols all --colors full --size 80x22 ~/dotfile/config/warp/themes/Monika.png; sleep .1", height = 22, width = 80, padding = 1 },
           { section = "keys", gap = 1, padding = 1 },
           { icon = vim.fn.nr2char(0xf1da) .. " ", title = "Recent Files", section = "recent_files", indent = 2, padding = 1 },
           { section = "startup" },
