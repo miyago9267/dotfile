@@ -40,9 +40,8 @@ window-padding-x = 16
 window-padding-y = 14
 window-padding-balance = true
 
-# 無標題列，像 Wayland tiling WM 下的終端機
-macos-titlebar-style = hidden
-window-decoration = none
+# 分頁嵌進薄標題列，接近無邊框；window-decoration = none 會停用分頁
+macos-titlebar-style = tabs
 
 # Font
 font-family = "MesloLGS NF"
