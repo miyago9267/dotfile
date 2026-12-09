@@ -18,6 +18,13 @@ curl -fsSL \
 bash setup.sh
 ```
 
+macOS 套件與系統設定（另外執行，不含在 `setup.sh`）：
+
+```bash
+brew bundle --file=~/dotfile/Brewfile
+sh ~/dotfile/script/macos/defaults.sh
+```
+
 Windows：
 
 ```powershell
