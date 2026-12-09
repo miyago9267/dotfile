@@ -1,0 +1,51 @@
+#!/bin/bash
+# Floating waybar-style bar. Requires the menu bar set to auto-hide.
+
+CONFIG_DIR="${CONFIG_DIR:-$HOME/.config/sketchybar}"
+PLUGIN_DIR="$CONFIG_DIR/plugins"
+source "$CONFIG_DIR/colors.sh"
+FONT="MesloLGLDZ Nerd Font"
+
+sketchybar --bar position=top height=34 margin=10 y_offset=6 corner_radius=12 \
+                 color=$BAR_BG blur_radius=30 border_width=2 border_color=$SURFACE \
+                 padding_left=8 padding_right=8 shadow=on topmost=window
+
+sketchybar --default icon.font="$FONT:Bold:15.0" label.font="$FONT:Bold:13.0" \
+                     icon.color=$TEXT label.color=$TEXT \
+                     padding_left=4 padding_right=4 \
+                     icon.padding_left=8 icon.padding_right=4 \
+                     label.padding_left=4 label.padding_right=8 \
+                     background.color=$ITEM_BG background.corner_radius=8 background.height=24
+
+# Left: logo, native Spaces 1-10, front app
+sketchybar --add item logo left \
+           --set logo icon= icon.color=$MAUVE label.drawing=off background.drawing=off \
+                 click_script="open -a 'Mission Control'"
+
+for i in {1..10}; do
+  sketchybar --add space space.$i left \
+             --set space.$i associated_space=$i icon=$i label.drawing=off \
+                   icon.padding_left=9 icon.padding_right=9 \
+                   background.drawing=off \
+                   script="$PLUGIN_DIR/space.sh" \
+                   click_script="$PLUGIN_DIR/space_click.sh $i"
+done
+
+sketchybar --add item front_app left \
+           --set front_app icon= icon.color=$BLUE script="$PLUGIN_DIR/front_app.sh" \
+           --subscribe front_app front_app_switched
+
+# Right (added right-to-left): clock, battery, volume, wifi
+sketchybar --add item clock right \
+           --set clock icon= icon.color=$MAUVE update_freq=10 script="$PLUGIN_DIR/clock.sh" \
+           --add item battery right \
+           --set battery update_freq=120 script="$PLUGIN_DIR/battery.sh" \
+           --subscribe battery system_woke power_source_change \
+           --add item volume right \
+           --set volume script="$PLUGIN_DIR/volume.sh" \
+           --subscribe volume volume_change \
+           --add item wifi right \
+           --set wifi update_freq=30 script="$PLUGIN_DIR/wifi.sh" label.drawing=off \
+           --subscribe wifi wifi_change system_woke
+
+sketchybar --update
