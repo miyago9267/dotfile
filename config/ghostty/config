@@ -44,11 +44,12 @@ window-padding-balance = true
 macos-titlebar-style = hidden
 
 # Font
-# 中文備援字型（Meslo 無 CJK）
+# 中文備援字型（Meslo 無 CJK），用系統蘋方，跟 Herdr 一致
 font-family = "MesloLGS NF"
-font-family = "LXGW WenKai Mono TC"
+font-family = "PingFang TC"
 font-size = 14
-font-thicken = true
+# 不加粗：加粗會讓蘋方變糊
+font-thicken = false
 
 # IME: let Shift+Space pass through to OS for input method switching
 keybind = shift+space=ignore
