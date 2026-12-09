@@ -32,9 +32,15 @@ OS_NAME="$(uname -s)"
 
 case "$OS_NAME" in
   Darwin)
-    alias ls='ls -G'
-    alias l='ls -l -G'
-    alias ll='ls -alFG'
+    if command -v eza >/dev/null 2>&1; then
+      alias ls='eza --icons --group-directories-first'
+      alias ll='eza -alh --icons --group-directories-first --git'
+      alias tree='eza --tree --icons'
+    else
+      alias ls='ls -G'
+      alias l='ls -l -G'
+      alias ll='ls -alFG'
+    fi
     alias du='gdu -had1'
     alias flushdns='sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder'
     alias brewu='brew update && brew upgrade && brew cleanup'
