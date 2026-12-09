@@ -44,7 +44,9 @@ window-padding-balance = true
 macos-titlebar-style = hidden
 
 # Font
+# 中文備援字型（Meslo 無 CJK）
 font-family = "MesloLGS NF"
+font-family = "LXGW WenKai Mono TC"
 font-size = 14
 font-thicken = true
 

@@ -360,6 +360,7 @@ cask "steipete/tap/codexbar"
 cask "finetune"
 # Meslo LG patched with Nerd Fonts developer icons
 cask "font-meslo-lg-nerd-font"
+cask "font-lxgw-wenkai-tc"
 # Audio player
 cask "foobar2000"
 # Set of tools to manage resources and applications hosted on Google Cloud
