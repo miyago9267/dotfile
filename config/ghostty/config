@@ -32,13 +32,17 @@ background-image-position = center
 background-image-fit = cover
 
 # Acrylic blur
-background-opacity = 0.96
+background-opacity = 0.85
 background-blur = true
 
 # 視窗內距，讓內容不貼邊，比較像 GUI
-window-padding-x = 10
-window-padding-y = 8
+window-padding-x = 16
+window-padding-y = 14
 window-padding-balance = true
+
+# 無標題列，像 Wayland tiling WM 下的終端機
+macos-titlebar-style = hidden
+window-decoration = none
 
 # Font
 font-family = "MesloLGS NF"
