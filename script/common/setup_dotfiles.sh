@@ -42,6 +42,14 @@ link "$dotfile_dir/config/k9s/config.yaml" "$k9s_dir/config.yaml"
 link "$dotfile_dir/config/k9s/plugins.yaml" "$k9s_dir/plugins.yaml"
 link "$dotfile_dir/config/k9s/hotkeys.yaml" "$k9s_dir/hotkeys.yaml"
 
+# Übersicht (macOS): 偏好設定沒有 widgets 路徑可改，所以把預設 widgets 資料夾換成 symlink
+if [ -d "/Applications/Übersicht.app" ]; then
+  ub_widgets="$HOME/Library/Application Support/Übersicht/widgets"
+  mkdir -p "$(dirname "$ub_widgets")"
+  if [ -d "$ub_widgets" ] && [ ! -L "$ub_widgets" ]; then mv "$ub_widgets" "$ub_widgets.bak.$$"; fi
+  link "$dotfile_dir/config/ubersicht/widgets" "$ub_widgets"
+fi
+
 # Warp (macOS): settings、Monika 主題與 tab configs（+ 選單直接在指定 repo 啟動各 agent CLI）
 if [ -d "$HOME/.warp" ]; then
   mkdir -p "$HOME/.warp/themes"

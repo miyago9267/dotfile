@@ -411,6 +411,8 @@ cask "handlecusion/tokcat/tokcat", trusted: true
 cask "nanako0129/tokenbar/tokenbar", trusted: true
 # Menubar dashboard for local AI token usage (native beta)
 cask "nanako0129/tokenbar/tokenbar@beta", trusted: true
+# Desktop widgets (Catppuccin widgets in config/ubersicht)
+cask "ubersicht"
 # Rust-based terminal
 cask "warp"
 # USB serial driver
