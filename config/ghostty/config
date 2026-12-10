@@ -27,7 +27,7 @@ palette = 15=#eceff4
 
 # Background image (Monika)
 background-image = ~/.warp/themes/Monika.png
-background-image-opacity = 0.18
+background-image-opacity = 0.10
 background-image-position = center
 background-image-fit = cover
 
