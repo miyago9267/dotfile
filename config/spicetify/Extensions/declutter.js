@@ -18,4 +18,15 @@
   style.textContent = `${hide.join(",\n")} { display: none !important; }
 div:has(> #Desktop_LeftSidebar_Id) { grid-template-columns: 0 1fr auto !important; column-gap: 0 !important; }`;
   document.head.appendChild(style);
+  const tagRoots = () => {
+    const main = document.getElementById("main-view");
+    const pairs = [
+      [document.getElementById("global-nav-bar"), "Root__globalNav"],
+      [main, "Root__main-view"],
+      [main && main.nextElementSibling, "Root__right-sidebar"],
+    ];
+    for (const [el, cls] of pairs) if (el && !el.classList.contains(cls)) el.classList.add(cls);
+  };
+  tagRoots();
+  new MutationObserver(tagRoots).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
 })();
