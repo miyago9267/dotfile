@@ -71,14 +71,14 @@ cat > "$BD_OUT" <<CSS
  * @description 桌布假透明（由 script/macos/wallpaper-glass.sh 產生，勿手改）
  */
 .visual-refresh.theme-dark, .visual-refresh .theme-dark, .theme-dark {
-  --background-base-lowest: rgba(30,30,46,.10) !important;
-  --background-base-lower: rgba(30,30,46,.10) !important;
-  --background-base-low: rgba(30,30,46,.10) !important;
-  --background-surface-high: rgba(30,30,46,.10) !important;
-  --background-secondary-alt: rgba(30,30,46,.10) !important;
-  --background-gradient-highest: rgba(30,30,46,.10) !important;
-  --chat-background-default: rgba(30,30,46,.10) !important;
-  --bg-surface-raised: rgba(30,30,46,.10) !important;
+  --background-base-lowest: rgba(30,30,46,.25) !important;
+  --background-base-lower: rgba(30,30,46,.25) !important;
+  --background-base-low: rgba(30,30,46,.25) !important;
+  --background-surface-high: rgba(30,30,46,.25) !important;
+  --background-secondary-alt: rgba(30,30,46,.25) !important;
+  --background-gradient-highest: rgba(30,30,46,.25) !important;
+  --chat-background-default: rgba(30,30,46,.25) !important;
+  --bg-surface-raised: rgba(30,30,46,.25) !important;
   --bg-base-primary: transparent !important;
   --bg-base-secondary: transparent !important;
   --bg-base-tertiary: transparent !important;
@@ -88,11 +88,11 @@ cat > "$BD_OUT" <<CSS
 }
 html, body, #app-mount, [class*="appMount_"], [class*="app_"], [class*="bg_"], [class*="layers_"], [class*="layer_"]:not([class*="layerContainer"]) { background: transparent !important; }
 body {
-  background: linear-gradient(rgba(30,30,46,.50), rgba(30,30,46,.50)),
+  background: linear-gradient(rgba(30,30,46,.70), rgba(30,30,46,.70)),
     url(data:image/jpeg;base64,$b64) center/cover fixed !important;
 }
 [class*="sidebar_"], [class*="chat_"], [class*="membersWrap_"], [class*="guilds_"], nav[class*="wrapper_"], [class*="panels_"], [class*="content_"][class*="page"], [class*="title_"][class*="theme-"] {
-  background-color: rgba(30,30,46,.10) !important;
+  background-color: rgba(30,30,46,.25) !important;
   backdrop-filter: blur(2px);
 }
 CSS
