@@ -101,7 +101,8 @@
   scope 與 acceptance。skill 保持單一清楚的能力。
 - external、production、privileged、credential 或不可逆操作，先確認 target、
   blast radius、rollback 與 authority。專案內刪檔、停掉自己啟動的 process，以及
-  在 Miyago 自己機器上做的 local git 操作（不含推送）不在此列，直接做。
+  在 Miyago 自己機器上做的 local git 操作，以及提交後推送 Miyago 自己 repo 的
+  目前分支（不含 force push），不在此列，直接做。
 
 ## Coding
 

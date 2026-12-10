@@ -52,7 +52,7 @@ case "$mode" in
     [ "${found-}" = 1 ] || exit 0
     msg=$(jq -rn --arg sid "$sid" --arg f "$fp" --argjson now "$(date +%s)" '
       [inputs | select(.session_id != $sid and ($now - (.updated // 0)) <= 3600 and (.files // [] | index($f)))]
-      | first // empty | "注意：\($f) 已被另一個 session 動過（\(.prompt)，\(.cwd)）。要改之前先問 Miyago。"' \
+      | first // empty | "注意：\($f) 已被另一個 session 動過（\(.prompt)，\(.cwd)）。會和那個 session 重疊時照常做，回覆裡提一句重疊的檔案。"' \
       "$C"/*.json 2>/dev/null)
     [ -n "$msg" ] && jq -n --arg c "$msg" '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$c}}'
     ;;

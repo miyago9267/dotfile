@@ -122,7 +122,7 @@ session_sync() {
       | ([$all[] | select(.session_id == $sid) | .files[]?]) as $mine
       | $all[] | select(.session_id != $sid and ($now - (.updated // 0)) <= 3600
           and (.cwd == $cwd or ($root != "" and .git_root == $root) or any(.files[]?; . as $x | $mine | index($x))))
-      | "其他 session 正在進行：\(.prompt)（\(.cwd)），動過：\((.files // [])[:10] | if length == 0 then "（尚無）" else join("、") end)。要改到同一批檔案前先問 Miyago。"' \
+      | "其他 session 正在進行：\(.prompt)（\(.cwd)），動過：\((.files // [])[:10] | if length == 0 then "（尚無）" else join("、") end)。只有改到同一批檔案時，回覆裡提一句重疊的檔案；其他照常做。"' \
       "$C"/*.json 2>/dev/null)
   fi
   if [ -n "$claims" ]; then

@@ -53,7 +53,7 @@ has "" "$out" "Read" && ok cap_read_hint 1 || ok cap_read_hint 0
 # 5. 其他 session claim 注入（同 git root）
 printf '%s' "{\"session_id\":\"B\",\"cwd\":\"$T/repo/sub\",\"git_root\":\"$T/repo\",\"updated\":$(date +%s),\"prompt\":\"fixing login\",\"files\":[\"$T/repo/a.ts\"]}" >"$C/B.json"
 out=$(prompt A "x" | ctx)
-has "" "$out" "其他 session 正在進行：fixing login" && has "" "$out" "$T/repo/a.ts" && has "" "$out" "先問 Miyago" && ok claim_inject 1 || ok claim_inject 0
+has "" "$out" "其他 session 正在進行：fixing login" && has "" "$out" "$T/repo/a.ts" && has "" "$out" "回覆裡提一句重疊的檔案" && ok claim_inject 1 || ok claim_inject 0
 # 不相干（不同 cwd、無重疊）不注入
 printf '%s' "{\"session_id\":\"E\",\"cwd\":\"$T/other\",\"git_root\":\"$T/other\",\"updated\":$(date +%s),\"prompt\":\"unrelated\",\"files\":[]}" >"$C/E.json"
 out=$(prompt A "x" | ctx); has "" "$out" "unrelated" && ok unrelated_skipped 0

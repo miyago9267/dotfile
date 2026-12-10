@@ -43,7 +43,7 @@ user-invocable: true
    （`compose_active_rules` 會把 PROFILE.md 與 AGENTS.md 合成
    `config/ai/generated/claude/AGENTS.md`，`~/.claude/rules` 吃的是這份；
    只改 log 或 CANDIDATES 不需要）。
-7. 結尾回報寫了哪些檔，並問一句要不要再來一輪。
+7. 結尾回報寫了哪些檔；Miyago 說「再來」才開下一輪。
 
 ## MonikAI 候選（`monikai-sync.md`，不可信來源）
 
