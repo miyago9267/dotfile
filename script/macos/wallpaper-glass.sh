@@ -110,6 +110,8 @@ echo "generated: $BD_OUT"
 mkdir -p "$BD_THEMES"
 # 已有 symlink 就不要重建：BD 的 watcher 看到檔案被移除會把主題停用
 [ -L "$BD_THEMES/wallpaper-glass.theme.css" ] || ln -s "$BD_OUT" "$BD_THEMES/wallpaper-glass.theme.css"
+# BD 的 watcher 只看 themes 資料夾裡 symlink 本身的 mtime，目標檔改寫它不會知道；這裡只更新 symlink 的 mtime（-h），不重建以免主題被停用
+touch -h "$BD_THEMES/wallpaper-glass.theme.css"
 
 # herdr、Ghostty：同一張桌布的 jpg
 mkdir -p "$(dirname "$HERDR_BG")" "$(dirname "$GHOSTTY_BG")"
