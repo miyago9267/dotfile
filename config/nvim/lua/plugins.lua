@@ -18,7 +18,7 @@ return {
     priority = 1000,
     opts = {
       flavour = "mocha",
-      transparent_background = true,
+      transparent_background = false,
       integrations = {
         nvim_tree = true,
         which_key = true,
@@ -30,9 +30,9 @@ return {
       },
       custom_highlights = function(colors)
         return {
-          NvimTreeNormal = { bg = "NONE" },
-          NvimTreeNormalNC = { bg = "NONE" },
-          NvimTreeEndOfBuffer = { bg = "NONE" },
+          NvimTreeNormal = { link = "Normal" },
+          NvimTreeNormalNC = { link = "Normal" },
+          NvimTreeEndOfBuffer = { link = "Normal" },
           -- 浮動視窗用實心深色，避免字疊在桌布上
           NormalFloat = { bg = colors.mantle },
           FloatBorder = { fg = colors.surface2, bg = colors.mantle },
