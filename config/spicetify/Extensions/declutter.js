@@ -10,7 +10,6 @@
     '[data-testid="merch-artist-pick-comment"]',
     '[data-testid="friend-activity-button"]',
     "#Desktop_LeftSidebar_Id",
-    "#Desktop_LeftSidebar_Id + div",
     'div:has(> [aria-label="首頁篩選器"])',
     "section.view-homeShortcutsGrid-shortcuts",
   ];
