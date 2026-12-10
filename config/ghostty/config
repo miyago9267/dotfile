@@ -32,7 +32,7 @@ background-image-position = center
 background-image-fit = cover
 
 # Acrylic blur
-background-opacity = 0.85
+background-opacity = 0.95
 background-blur = true
 
 # 視窗內距，讓內容不貼邊，比較像 GUI
