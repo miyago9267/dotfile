@@ -86,10 +86,20 @@ else
     (cd "$HOME/.tmux_gpakosz" && git pull --quiet)
 fi
 
+CATPPUCCIN_DIR="$HOME/.config/tmux/plugins/catppuccin/tmux"
+if [ ! -d "$CATPPUCCIN_DIR" ]; then
+    echo "Installing catppuccin/tmux theme..."
+    mkdir -p "$(dirname "$CATPPUCCIN_DIR")"
+    git clone --depth 1 https://github.com/catppuccin/tmux.git "$CATPPUCCIN_DIR"
+else
+    echo "catppuccin/tmux already installed"
+fi
+
 echo "Creating symlinks..."
 if [ -f "$DOTFILE_DIR/config/tmux/base.conf" ] && [ -f "$DOTFILE_DIR/config/tmux/nvim-extension.conf" ]; then
     ln -sf "$DOTFILE_DIR/config/tmux/base.conf" "$HOME/.tmux.conf"
     ln -sf "$DOTFILE_DIR/config/tmux/nvim-extension.conf" "$HOME/.tmux.conf.local"
+    ln -sf "$DOTFILE_DIR/config/tmux/catppuccin.conf" "$HOME/.tmux.conf.catppuccin"
     echo "  ~/.tmux.conf -> ~/dotfile/config/tmux/base.conf"
     echo "  ~/.tmux.conf.local -> ~/dotfile/config/tmux/nvim-extension.conf"
 else
