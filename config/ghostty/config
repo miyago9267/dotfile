@@ -7,9 +7,9 @@ minimum-contrast = 3
 
 term = "xterm-256color"
 
-# Background image (Monika)
-background-image = ~/.warp/themes/Monika.png
-background-image-opacity = 0.10
+# Background image：同一張桌布，由 script/macos/wallpaper-glass.sh 產生；opacity = 1 - GLASS_MASK
+background-image = ~/.config/ghostty/wallpaper.jpg
+background-image-opacity = 0.15
 background-image-position = center
 background-image-fit = cover
 
