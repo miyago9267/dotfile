@@ -333,10 +333,10 @@ return {
       local image = vim.fn.expand("~/.config/ghostty/wallpaper.jpg")
       return {
         image = image,
-        opacity = 0.3,
-        dim = 0.76, -- 圖壓暗 76% 再疊 30%：比主題底色暗，人物看得出但不搶字
+        opacity = 0.22,
+        dim = 0.85, -- 圖壓暗 85% 再疊 22%：比主題底色暗，人物看得出但不搶字
         blur = 2,
-        enabled = false, -- 預設走 Ghostty 桌布透明；F1 / <leader>ub 手動開
+        enabled = vim.uv.fs_stat(image) ~= nil, -- 圖檔存在就預設開；F1 / <leader>ub 開關
       }
     end,
   },
@@ -402,21 +402,38 @@ return {
     end,
   },
   {
-    -- 開機畫面：無參數啟動時用 chafa 渲染 Monika 原圖、快捷鍵與最近檔案
+    -- 開機畫面：無參數啟動時顯示 ASCII 頭像（assets/avatar.txt）、快捷鍵與最近檔案
     "folke/snacks.nvim",
     priority = 1000,
     lazy = false,
-    opts = {
+    init = function()
+      local function set_hl()
+        vim.api.nvim_set_hl(0, "DashboardAvatar", { fg = "#f5c2e7" })
+      end
+      set_hl()
+      vim.api.nvim_create_autocmd("ColorScheme", { callback = set_hl })
+    end,
+    opts = function()
+      local function avatar_lines()
+        local f = vim.fn.stdpath("config") .. "/assets/avatar.txt"
+        local text = {}
+        for _, line in ipairs(vim.fn.filereadable(f) == 1 and vim.fn.readfile(f) or {}) do
+          text[#text + 1] = { line .. "\n", hl = "DashboardAvatar" }
+        end
+        return text
+      end
+      return {
       dashboard = {
         enabled = true,
         sections = {
-          { section = "terminal", cmd = "chafa --format symbols --symbols all --colors full --size 80x22 ~/dotfile/config/warp/themes/Monika.png; sleep .1", height = 22, width = 80, padding = 1 },
+          { text = avatar_lines(), padding = 1 },
           { section = "keys", gap = 1, padding = 1 },
           { icon = vim.fn.nr2char(0xf1da) .. " ", title = "Recent Files", section = "recent_files", indent = 2, padding = 1 },
           { section = "startup" },
         },
       },
-    },
+      }
+    end,
   },
   {
     -- 固定區塊版面：左 tree、右 agent dock、底部面板；編輯器欄以外的視窗由 edgy 搬進對應區塊
