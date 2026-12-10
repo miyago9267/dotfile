@@ -13,15 +13,31 @@
   },
   "modules": [
     "break",
-    "title",
+    {
+      "type": "title",
+      "format": "{user-name}@archmac"
+    },
     "separator",
-    "os",
-    "host",
-    "kernel",
+    {
+      "type": "os",
+      "key": "OS",
+      "format": "Arch Mac Linux {version} (rolling) {arch}"
+    },
+    {
+      "type": "host",
+      "format": "MacBook Pro (Arch Edition)"
+    },
+    {
+      "type": "kernel",
+      "format": "{release}-arch1-xnu"
+    },
     "uptime",
     "loadavg",
     "processes",
-    "packages",
+    {
+      "type": "packages",
+      "format": "{all} (pacman)"
+    },
     "shell",
     "terminal",
     "terminalfont",
