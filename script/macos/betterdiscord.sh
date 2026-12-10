@@ -17,6 +17,8 @@ BD_THEMES="$HOME/Library/Application Support/BetterDiscord/themes"
 mkdir -p "$BD_THEMES"
 ln -sfn "$HOME/dotfile/config/betterdiscord/themes/catppuccin-mocha.theme.css" "$BD_THEMES/catppuccin-mocha.theme.css"
 echo "主題 symlink 已建立：$BD_THEMES/catppuccin-mocha.theme.css"
+# glass 主題為生成檔（script/macos/wallpaper-glass.sh 產生），先連好，產生後即生效
+ln -sfn "$HOME/dotfile/config/betterdiscord/themes/wallpaper-glass.theme.css" "$BD_THEMES/wallpaper-glass.theme.css"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

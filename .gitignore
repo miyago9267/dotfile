@@ -454,3 +454,4 @@ config/ai/claude/coralline/*.bak.*
 
 # 本機 Claude 權限設定，不進版控
 .claude/settings.local.json
+config/betterdiscord/themes/wallpaper-glass.theme.css
