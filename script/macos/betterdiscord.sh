@@ -13,6 +13,11 @@ if pgrep -x Discord >/dev/null; then
   exit 1
 fi
 
+BD_THEMES="$HOME/Library/Application Support/BetterDiscord/themes"
+mkdir -p "$BD_THEMES"
+ln -sfn "$HOME/dotfile/config/betterdiscord/themes/catppuccin-mocha.theme.css" "$BD_THEMES/catppuccin-mocha.theme.css"
+echo "主題 symlink 已建立：$BD_THEMES/catppuccin-mocha.theme.css"
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -44,8 +49,3 @@ fi
 cp "$index" "$index.orig"
 printf 'require("%s");\nmodule.exports = require("./core.asar");\n' "$BD_ASAR" > "$index"
 echo "已注入：$index"
-
-BD_THEMES="$HOME/Library/Application Support/BetterDiscord/themes"
-mkdir -p "$BD_THEMES"
-ln -sfn "$HOME/dotfile/config/betterdiscord/themes/catppuccin-mocha.theme.css" "$BD_THEMES/catppuccin-mocha.theme.css"
-echo "主題 symlink 已建立：$BD_THEMES/catppuccin-mocha.theme.css"
