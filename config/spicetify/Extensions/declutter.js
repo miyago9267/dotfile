@@ -9,18 +9,22 @@
     '[data-testid="artist-pick-merch-container"]',
     '[data-testid="merch-artist-pick-comment"]',
     '[data-testid="friend-activity-button"]',
-    "#Desktop_LeftSidebar_Id",
     'div:has(> [aria-label="首頁篩選器"])',
-    "section.view-homeShortcutsGrid-shortcuts",
+    "section.view-homeShortcutsGrid-shortcuts > *",
   ];
   const style = document.createElement("style");
   style.id = "declutter";
   style.textContent = `${hide.join(",\n")} { display: none !important; }
-div:has(> #Desktop_LeftSidebar_Id) { grid-template-columns: 0 1fr auto !important; column-gap: 0 !important; }`;
+#Desktop_LeftSidebar_Id, #Desktop_LeftSidebar_Id > nav, #Desktop_LeftSidebar_Id > nav > div, .main-yourLibraryX-entryPoints { overflow: visible !important; }`;
   document.head.appendChild(style);
   const tagRoots = () => {
     const main = document.getElementById("main-view");
+    const nav = document.querySelector("#Desktop_LeftSidebar_Id > nav");
+    const lib = nav && nav.querySelector(".YourLibraryX");
     const pairs = [
+      [nav, "Root__nav-bar"],
+      [lib, "main-yourLibraryX-entryPoints"],
+      [lib && lib.querySelector("header") && lib.querySelector("header").parentElement.nextElementSibling, "main-yourLibraryX-libraryContainer"],
       [document.getElementById("global-nav-bar"), "Root__globalNav"],
       [main, "Root__main-view"],
       [main && main.nextElementSibling, "Root__right-sidebar"],
