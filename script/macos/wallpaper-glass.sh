@@ -121,7 +121,7 @@ echo "wallpaper jpg: $HERDR_BG, $GHOSTTY_BG"
 
 # herdr：只改 terminal_opacity（= GLASS_MASK），先備份
 if [ -f "$HERDR_LAYOUT" ]; then
-  cp -n "$HERDR_LAYOUT" "$HERDR_LAYOUT.bak-glass"
+  [ -e "$HERDR_LAYOUT.bak-glass" ] || cp "$HERDR_LAYOUT" "$HERDR_LAYOUT.bak-glass"
   python3 - "$HERDR_LAYOUT" "$GLASS_MASK" <<'PY'
 import json, sys
 p, v = sys.argv[1], float(sys.argv[2])
