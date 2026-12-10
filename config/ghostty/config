@@ -45,7 +45,7 @@ macos-titlebar-style = hidden
 
 # Font
 # 中文備援字型（Meslo 無 CJK），用系統蘋方，跟 Herdr 一致
-font-family = "MesloLGS NF"
+font-family = "MesloLGS Nerd Font Mono"
 font-family = "PingFang TC"
 font-size = 14
 # 不加粗：加粗會讓蘋方變糊
