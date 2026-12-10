@@ -8,7 +8,6 @@ zplug "junegunn/fzf", from:github, as:command, hook-build:"./install --all"
 zplug "Aloxaf/fzf-tab"
 zplug "plugins/git", from:oh-my-zsh
 zplug "zdharma-continuum/fast-syntax-highlighting", defer:2
-zplug "zpm-zsh/ls"
 zplug "plugins/docker", from:oh-my-zsh
 zplug "plugins/composer", from:oh-my-zsh
 zplug "plugins/extract", from:oh-my-zsh
