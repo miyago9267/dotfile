@@ -88,7 +88,7 @@ cat > "$BD_OUT" <<CSS
 }
 html, body, #app-mount, [class*="appMount_"], [class*="app_"], [class*="bg_"], [class*="layers_"], [class*="layer_"]:not([class*="layerContainer"]) { background: transparent !important; }
 body {
-  background: linear-gradient(rgba(30,30,46,.70), rgba(30,30,46,.70)),
+  background: linear-gradient(rgba(30,30,46,.85), rgba(30,30,46,.85)),
     url(data:image/jpeg;base64,$b64) center/cover fixed !important;
 }
 [class*="sidebar_"], [class*="chat_"], [class*="membersWrap_"], [class*="guilds_"], nav[class*="wrapper_"], [class*="panels_"], [class*="content_"][class*="page"], [class*="title_"][class*="theme-"] {
