@@ -12,23 +12,36 @@ end
 
 return {
   {
-    "sainnhe/edge",
+    "catppuccin/nvim",
+    name = "catppuccin",
     lazy = false,
     priority = 1000,
-    config = function()
-      vim.g.edge_style = "neon"
-      vim.g.edge_enable_italic = true
-      vim.g.edge_disable_italic_comment = true
-      -- edge 預設把 nvim-tree 側欄調暗，這裡讓它跟編輯區一致
-      vim.api.nvim_create_autocmd("ColorScheme", {
-        pattern = "edge",
-        callback = function()
-          for from, to in pairs({ NvimTreeNormal = "Normal", NvimTreeEndOfBuffer = "EndOfBuffer", NvimTreeCursorLine = "CursorLine" }) do
-            vim.api.nvim_set_hl(0, from, { link = to })
-          end
-        end,
-      })
-      vim.cmd.colorscheme("edge")
+    opts = {
+      flavour = "mocha",
+      transparent_background = true,
+      integrations = {
+        nvim_tree = true,
+        which_key = true,
+        gitsigns = true,
+        cmp = true,
+        bufferline = true,
+        indent_blankline = { enabled = true },
+        native_lsp = { enabled = true },
+      },
+      custom_highlights = function(colors)
+        return {
+          NvimTreeNormal = { bg = "NONE" },
+          NvimTreeNormalNC = { bg = "NONE" },
+          NvimTreeEndOfBuffer = { bg = "NONE" },
+          -- 浮動視窗用實心深色，避免字疊在桌布上
+          NormalFloat = { bg = colors.mantle },
+          FloatBorder = { fg = colors.surface2, bg = colors.mantle },
+        }
+      end,
+    },
+    config = function(_, opts)
+      require("catppuccin").setup(opts)
+      vim.cmd.colorscheme("catppuccin-mocha")
     end,
   },
   {
@@ -317,13 +330,13 @@ return {
     lazy = false,
     cond = vim.fn.has("nvim-0.12") == 1,
     opts = function()
-      local image = vim.fn.expand("~/.warp/themes/Monika.png")
+      local image = vim.fn.expand("~/.config/ghostty/wallpaper.jpg")
       return {
         image = image,
         opacity = 0.3,
         dim = 0.76, -- 圖壓暗 76% 再疊 30%：比主題底色暗，人物看得出但不搶字
         blur = 2,
-        enabled = vim.uv.fs_stat(image) ~= nil,
+        enabled = false, -- 預設走 Ghostty 桌布透明；F1 / <leader>ub 手動開
       }
     end,
   },
