@@ -1,29 +1,11 @@
-# Monika Theme (Nord-based)
-background = #1c1f26
-foreground = #e5e9f0
+# Catppuccin Mocha (matches borders / tmux / Spotify)
+theme = "Catppuccin Mocha"
+cursor-color = #f5c2e7
+selection-background = #45475a
+selection-foreground = #cdd6f4
 minimum-contrast = 3
 
 term = "xterm-256color"
-
-# Normal colors
-palette = 0=#2e3440
-palette = 1=#bf616a
-palette = 2=#a3be8c
-palette = 3=#ebcb8b
-palette = 4=#81a1c1
-palette = 5=#b48ead
-palette = 6=#88c0d0
-palette = 7=#e5e9f0
-
-# Bright colors
-palette = 8=#7b88a1
-palette = 9=#d08770
-palette = 10=#b5d19c
-palette = 11=#f0d399
-palette = 12=#9ab5d3
-palette = 13=#c9a3c4
-palette = 14=#9fd4de
-palette = 15=#eceff4
 
 # Background image (Monika)
 background-image = ~/.warp/themes/Monika.png
