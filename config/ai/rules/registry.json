@@ -1,5 +1,5 @@
 {
- "text_budget_bytes": 26408,
+ "text_budget_bytes": 26242,
  "rules": [
   {
    "id": "AG-001",
@@ -468,15 +468,6 @@
    "enforcer": null,
    "test": null,
    "origin": "Claude runtime 角色與語言設定走樣"
-  },
-  {
-   "id": "CL-003",
-   "file": "config/ai/claude/AGENTS.md",
-   "text_sha": "34747a363536",
-   "layer": "block",
-   "enforcer": "config/ai/claude/hooks/zh-tw-guard.py",
-   "test": "config/ai/claude/hooks/tests/test_zh_tw_guard.sh",
-   "origin": "回覆出現簡體、英文或日文段落"
   },
   {
    "id": "CL-004",
