@@ -778,11 +778,11 @@
   {
    "id": "MM-006",
    "file": "config/ai/memories/MEMORY.md",
-   "text_sha": "bd22ee299548",
+   "text_sha": "a416793653af",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
-   "origin": "persona 與交付格式走樣"
+   "origin": "簡報寫得文謅謅、沒有數字；技術文件寫成口語"
   },
   {
    "id": "MM-007",
