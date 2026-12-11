@@ -21,7 +21,7 @@
 #   理由連同日期與 HEAD 追加寫入 .ai/skip-log，會印一行提醒；不要用 --no-verify）。
 # 測試用覆寫：DOTFILE_HOOK_CLAUDE_CMD、DOTFILE_HOOK_SECRET_CMD、DOTFILE_HOOK_AUDIT_CMD、
 #   DOTFILE_HOOK_MUTATION_CMD 取代預設測試指令。
-# 缺 jq 或 python3 時印提示並略過對應檢查，不擋 commit。
+# 缺 jq 或 python3 時印提示並略過對應檢查，不擋 commit；python3 以實際執行判斷（Windows Store 假捷徑也算缺）。
 # 相容 bash 3.2（macOS 內建），不使用 bash 4+ 語法。
 set -u
 
@@ -58,7 +58,7 @@ fi
 # 寫死的機器路徑（docs/specs/portable-paths）：每次 commit 都看 staged 內容，不到一秒。
 common="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/common"
 portable="$common/portable_paths.py"
-if command -v python3 >/dev/null 2>&1 && [ -f "$portable" ]; then
+if python3 -c pass >/dev/null 2>&1 && [ -f "$portable" ]; then
   if ! python3 "$portable" --check --staged --root "$root"; then
     echo "[pre-commit] commit 已擋下。修正後重試；真的要略過請用 DOTFILE_SKIP_TESTS=\"<理由>\"。" >&2
     exit 1
@@ -114,7 +114,7 @@ run_suite() {
 }
 
 if [ "$need_audit" = 1 ]; then
-  if command -v python3 >/dev/null 2>&1; then
+  if python3 -c pass >/dev/null 2>&1; then
     audit_env=
     [ -n "$audit_index" ] && audit_env="GIT_INDEX_FILE='$audit_index' "
     run_suite "rules audit" "${DOTFILE_HOOK_AUDIT_CMD:-${audit_env}python3 -I '$common/rules_audit.py' --staged --root '$root'}"
@@ -124,7 +124,7 @@ if [ "$need_audit" = 1 ]; then
 fi
 
 if [ "$need_claude" = 1 ]; then
-  if command -v jq >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+  if command -v jq >/dev/null 2>&1 && python3 -c pass >/dev/null 2>&1; then
     run_suite "claude hooks + jev tests" "${DOTFILE_HOOK_CLAUDE_CMD:-bash config/ai/claude/hooks/tests/run-all.sh}"
   else
     echo "[pre-commit] 缺 jq 或 python3：略過 claude hooks + jev tests，請在有工具的機器補跑。" >&2
@@ -132,7 +132,7 @@ if [ "$need_claude" = 1 ]; then
 fi
 
 if [ "$need_mutation" = 1 ]; then
-  if command -v python3 >/dev/null 2>&1; then
+  if python3 -c pass >/dev/null 2>&1; then
     run_suite "mutation gate" "${DOTFILE_HOOK_MUTATION_CMD:-bash '$common/mutation_gate.sh' --root '$root'}"
   else
     echo "[pre-commit] 缺 python3：略過 mutation gate，請在有工具的機器補跑。" >&2

@@ -135,6 +135,14 @@ stage config/ai/claude/settings.json '{ not json'
 check missing_jq_allows '[ $rc = 0 ]' "grep -q '缺 jq' '$T/err'"
 reset
 
+# 6a. python3 存在但跑不起來（Windows Store 假捷徑）時，無關的提交照樣放行
+mkdir -p "$T/stubpy"
+printf '#!/bin/sh\necho "Python was not found" >&2\nexit 49\n' > "$T/stubpy/python3"; chmod +x "$T/stubpy/python3"
+stage notes.txt 'hello'
+: > "$MARK"; (cd "$R" && PATH="$T/stubpy:$PATH" /bin/bash "$HOOK") > "$T/out" 2> "$T/err"; rc=$?
+check stub_python_allows '[ $rc = 0 ]' "[ ! -s '$MARK' ]"
+reset
+
 # 6b. 寫死的機器路徑：staged 內容有 home 絕對路徑或絕對目標的 symlink 就擋下，不跑其他測試
 stage notes.txt 'path /Users/someone/x'; run_hook
 check hardcoded_path_blocks '[ $rc = 1 ]' "grep -q 'notes.txt:1' '$T/err'" "[ ! -s '$MARK' ]"
