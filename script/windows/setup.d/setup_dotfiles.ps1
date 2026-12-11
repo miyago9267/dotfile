@@ -79,6 +79,29 @@ if ($canSymlink -and (Get-Command git -ErrorAction SilentlyContinue)) {
     }
 }
 
+# -- repo 的 git 設定（對應 setup_dotfiles.sh）--
+# core.hooksPath 指向有版控的 hook 目錄；.git/hooks 有非 sample 的既有 hook 就不覆蓋。
+# pull 用 rebase + autoStash，避免多台機器產生 merge commit。
+if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $DotfileRoot '.git'))) {
+    $hooksDir = (Join-Path $DotfileRoot 'script' 'git-hooks') -replace '\\', '/'
+    if (Test-Path $hooksDir) {
+        $existingHooks = @(Get-ChildItem (Join-Path $DotfileRoot '.git' 'hooks') -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -ne '.sample' })
+        if ((git -C $DotfileRoot config --get core.hooksPath) -eq $hooksDir) {
+            Write-Host "  [OK]   core.hooksPath -> $hooksDir" -ForegroundColor DarkGreen
+        } elseif ($existingHooks.Count -gt 0) {
+            Write-Host '  [SKIP] .git/hooks 有既有 hook，未設定 core.hooksPath' -ForegroundColor Yellow
+        } else {
+            git -C $DotfileRoot config core.hooksPath $hooksDir
+            Write-Host "  [GIT]  core.hooksPath -> $hooksDir" -ForegroundColor Green
+        }
+    }
+    git -C $DotfileRoot config filter.strip-orca.clean 'python3 script/common/strip_orca.py %f'
+    git -C $DotfileRoot config pull.rebase true
+    git -C $DotfileRoot config rebase.autoStash true
+    Write-Host '  [OK]   git filter strip-orca、pull.rebase、rebase.autoStash' -ForegroundColor DarkGreen
+}
+
 if ($canSymlink) {
     Write-Host '  使用 symlink 模式' -ForegroundColor Green
 } else {
