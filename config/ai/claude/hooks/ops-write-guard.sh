@@ -2,13 +2,15 @@
 # ops-write-guard: PreToolUse hook
 # Tier 1 (destructive verbs):  production 或無法確認 context -> deny（bypassPermissions 模式下也擋，
 #                              由 Miyago 自己在 terminal 執行）；其他 cluster -> ask
-# Tier 2 (mutating verbs):     production -> ask；其他只印 context
+# Tier 2 (mutating verbs):     production -> deny（2026-12-11 Miyago 決定停止清單改 deny，取代 ask；bypassPermissions
+#                              模式下也擋，inline SRE_GUARD_BYPASS 無效）；其他只印 context
 # Tier 3 (all):                show context+namespace (systemMessage, no block)
 # gcloud destructive:          deny，除非 --project 明確指向非 production 專案（-> ask）
 # Bypass: inline SRE_GUARD_BYPASS=<reason>（reason 不可為空）；對 deny 無效
 # production 的判斷只看名稱：含 production，或以非字母隔開的 prod / prd；non-prod、pre-prod 這類不算。
-# 連帶結果：context 是 prod-cluster、gke_x_prd_1 這類縮寫時，Tier 2 與 use-context 也會由 systemMessage 變成 ask。
+# 連帶結果：context 是 prod-cluster、gke_x_prd_1 這類縮寫時，Tier 2 會由 systemMessage 變成 deny，use-context 變成 ask。
 # kubectl / gcloud 帶 --help、kubectl 帶 --dry-run 時不會改變任何東西，不擋。
+# 替代路徑：目標確定不是 production 時加上明確的 --context；否則由 Miyago 自己在 terminal 執行。
 # 指令超過 64KB 不做完整解析，字面命中就 ask。
 
 guard_ops_write() {
@@ -409,7 +411,9 @@ resolve() { # mode ctx eff
 
 DENY_TAIL="這類操作不可逆，agent 不代為執行，inline SRE_GUARD_BYPASS 對此無效；請 Miyago 確認目標後，自己在 terminal 執行。"
 
-# --- 逐筆判斷，取最嚴重的一筆（deny=4 > ask=3 > systemMessage=1）---
+T2_TAIL="agent 不代為執行，inline SRE_GUARD_BYPASS 對此無效。目標確定不是 production 時，加上明確的 --context <名稱> 重試；否則請 Miyago 確認後自己在 terminal 執行。"
+
+# --- 逐筆判斷，取最嚴重的一筆（Tier 1 deny=5 > Tier 2 deny=4 > ask=3 > systemMessage=1）---
 best=0; best_dec=""; best_text=""
 consider() { # level decision text
   if [ "$1" -gt "$best" ]; then best=$1; best_dec=$2; best_text=$3; fi
@@ -429,9 +433,9 @@ while IFS=$'\037' read -r kind f1 f2 f3 f4 f5 f6 f7; do
           reason="kubectl $verb is destructive (Tier 1)"
           if [ $r_unk -eq 1 ]; then
             [ "$mode" = rem ] && r_label="<unknown>"
-            consider 4 deny "ops-write-guard：已擋下破壞性操作（Tier 1）。context=$r_label ns=$ns -- ${reason}。原因：無法判斷 context（current-context 取不到，指令用了 KUBECONFIG / --kubeconfig / --server / --cluster、變數當 context，或是在 ssh / container 裡執行），視為 production 處理。目標確定不是 production 時，加上明確的 --context <名稱> 重試；否則$DENY_TAIL"
+            consider 5 deny "ops-write-guard：已擋下破壞性操作（Tier 1）。context=$r_label ns=$ns -- ${reason}。原因：無法判斷 context（current-context 取不到，指令用了 KUBECONFIG / --kubeconfig / --server / --cluster、變數當 context，或是在 ssh / container 裡執行），視為 production 處理。目標確定不是 production 時，加上明確的 --context <名稱> 重試；否則$DENY_TAIL"
           elif [ $r_prod -eq 1 ]; then
-            consider 4 deny "ops-write-guard：已擋下 production 的破壞性操作（Tier 1）。context=$r_label ns=$ns -- ${reason}。context 名稱判定為 production。$DENY_TAIL"
+            consider 5 deny "ops-write-guard：已擋下 production 的破壞性操作（Tier 1）。context=$r_label ns=$ns -- ${reason}。context 名稱判定為 production。$DENY_TAIL"
           else
             consider 3 ask "Tier 1 destructive op. context=$r_label ns=$ns -- $reason. Bypass via inline SRE_GUARD_BYPASS=<reason>."
           fi
@@ -439,7 +443,7 @@ while IFS=$'\037' read -r kind f1 f2 f3 f4 f5 f6 f7; do
         2)
           reason="kubectl $verb is mutating (Tier 2)"
           if [ $r_prod -eq 1 ]; then
-            consider 3 ask "Tier 2 mutating on PRODUCTION. context=$r_label ns=$ns -- $reason. Bypass via inline SRE_GUARD_BYPASS=<reason>."
+            consider 4 deny "ops-write-guard：已擋下 production 的變更操作（Tier 2）。context=$r_label ns=$ns -- ${reason}。context 名稱判定為 production。$T2_TAIL"
           else
             consider 1 msg "[ops-write-guard] Tier 2 non-prod -- context=$r_label ns=$ns ($reason)"
           fi
@@ -461,9 +465,9 @@ while IFS=$'\037' read -r kind f1 f2 f3 f4 f5 f6 f7; do
         if [ "$hasproj" = 1 ] && [ -n "$proj" ] && ! is_prod "$proj"; then
           consider 3 ask "Tier 1 destructive op. project=$proj -- $reason. Bypass via inline SRE_GUARD_BYPASS=<reason>."
         elif [ "$hasproj" = 1 ] && [ -n "$proj" ]; then
-          consider 4 deny "ops-write-guard：已擋下 production 的 gcloud 破壞性操作。project=$proj -- ${reason}。--project 的名稱判定為 production。$DENY_TAIL"
+          consider 5 deny "ops-write-guard：已擋下 production 的 gcloud 破壞性操作。project=$proj -- ${reason}。--project 的名稱判定為 production。$DENY_TAIL"
         else
-          consider 4 deny "ops-write-guard：已擋下 gcloud 破壞性操作。project=<未指定> -- ${reason}。沒有用 --project 明確指定專案，無法排除 production。目標確定不是 production 時，加上 --project=<專案> 重試會改成一般確認；否則$DENY_TAIL"
+          consider 5 deny "ops-write-guard：已擋下 gcloud 破壞性操作。project=<未指定> -- ${reason}。沒有用 --project 明確指定專案，無法排除 production。目標確定不是 production 時，加上 --project=<專案> 重試會改成一般確認；否則$DENY_TAIL"
         fi
       else
         g2_pending="gcloud mutating (Tier 2)"
@@ -479,7 +483,7 @@ if [ -n "$g2_pending" ]; then
   r_label="<unknown>"; r_prod=0
   [ $first_k -eq 1 ] && resolve "$k1_mode" "$k1_ctx" "$k1_eff"
   if [ $r_prod -eq 1 ]; then
-    consider 3 ask "Tier 2 mutating on PRODUCTION. context=$r_label ns=<default> -- $g2_pending. Bypass via inline SRE_GUARD_BYPASS=<reason>."
+    consider 4 deny "ops-write-guard：已擋下 production 的變更操作（Tier 2）。context=$r_label ns=<default> -- ${g2_pending}。context 名稱判定為 production。$T2_TAIL"
   else
     consider 1 msg "[ops-write-guard] Tier 2 non-prod -- context=$r_label ns=<default> ($g2_pending)"
   fi

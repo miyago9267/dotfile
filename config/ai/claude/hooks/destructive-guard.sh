@@ -2,8 +2,10 @@
 # PreToolUse(Bash)：擋下不可逆的 local/git/DB 操作。
 # SQL 的 DROP TABLE/DATABASE/SCHEMA 與 TRUNCATE：確定會送進資料庫 client 或直譯器執行時回 deny
 # （bypassPermissions 模式下也擋，由 Miyago 自己在 terminal 執行）；只是搜尋、列印或提到字樣的指令不 deny。
+# force push 與刪遠端 branch/tag 同樣回 deny（2026-12-11 Miyago 決定停止清單改 deny，取代 2026-09-24 的全面 ask；
+# bypassPermissions 模式下也擋，替代路徑是改成非 force 推送，或由 Miyago 自己在 terminal 執行）。
 # 其餘規則回 ask：一般模式會跳確認，bypassPermissions 模式下不擋（Miyago 的選擇）。
-# 本機 git 的 reset --hard、clean 不擋（2026-10-10 Miyago 決定）；force push 與刪遠端 branch/tag 仍 ask。
+# 本機 git 的 reset --hard、clean 不擋（2026-10-10 Miyago 決定）。
 # 取代原本的 safe-ops skill；kubectl/gcloud 由 ops-write-guard.sh 處理，git add 由 git-add-guard.sh 處理。
 guard_destructive() {
 set -uo pipefail
@@ -269,7 +271,7 @@ if [ "$sql" = deny ]; then
   exit 0
 fi
 
-reason=""
+reason=""; dec=ask
 sep='(^|[[:space:];&|`(])'
 # 拿掉 git 全域參數（-C path、-c k=v、--git-dir= 等），讓 git -C x reset --hard 也比對得到
 [[ $cmd == *git* ]] && cmd=$(printf '%s' "$cmd" | sed -E ':a
@@ -293,9 +295,9 @@ fi
 
 if [ -z "$reason" ]; then
   if printf '%s' "$cmd" | grep -qE "${sep}git[[:space:]]+push([[:space:]][^;&|]*)?[[:space:]](--force([[:space:]]|=|$)|--force-with-lease|-f([[:space:]]|$)|\+[^[:space:]]+)"; then
-    reason="force push 會改寫遠端歷史"
+    reason="force push 會改寫遠端歷史"; dec=deny
   elif printf '%s' "$cmd" | grep -qE "${sep}git[[:space:]]+push([[:space:]][^;&|]*)?[[:space:]](--delete|-d([[:space:]]|$)|:[^[:space:]]+)"; then
-    reason="會刪除遠端分支或 tag"
+    reason="會刪除遠端分支或 tag"; dec=deny
   elif [ "$sql" = ask ]; then
     reason="DROP / TRUNCATE 會永久刪資料"
   elif [ "$sql" = askiv ]; then
@@ -306,6 +308,11 @@ if [ -z "$reason" ]; then
 fi
 
 [ -z "$reason" ] && exit 0
+if [ "$dec" = deny ]; then
+  jq -n --arg r "destructive-guard：已擋下（${reason}）。這類操作 agent 不代為執行，bypass 模式下也一樣；替代路徑：改成非 force 的推送（例如 revert 或新增 commit、不刪遠端分支），或由 Miyago 自己在 terminal 執行。" \
+    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
+  exit 0
+fi
 jq -n --arg r "destructive-guard: ${reason}。先向 Miyago 說明 target、影響範圍與 rollback。" \
   '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:$r}}'
 }

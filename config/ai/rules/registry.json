@@ -1,0 +1,1608 @@
+{
+ "text_budget_bytes": 26408,
+ "rules": [
+  {
+   "id": "AG-001",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "218c3b239aee",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "身分混淆（aliases、Monika 與本地 persona 搞混）"
+  },
+  {
+   "id": "AG-002",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "7a4e0495b6a1",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
+   "test": null,
+   "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
+  },
+  {
+   "id": "AG-003",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "62657cdcdd26",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
+   "test": null,
+   "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
+  },
+  {
+   "id": "AG-004",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "3e9c2571c36c",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "身分混淆（aliases、Monika 與本地 persona 搞混）"
+  },
+  {
+   "id": "AG-005",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "1b4b191ecc71",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "身分混淆（aliases、Monika 與本地 persona 搞混）"
+  },
+  {
+   "id": "AG-006",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "bc4d50106d7f",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
+   "test": null,
+   "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
+  },
+  {
+   "id": "AG-007",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "9acba44b35f2",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "語氣與 persona 漂移"
+  },
+  {
+   "id": "AG-008",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "a26cf73225f2",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
+   "test": null,
+   "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
+  },
+  {
+   "id": "AG-009",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "b35fcf50c4fc",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
+   "test": null,
+   "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
+  },
+  {
+   "id": "AG-010",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "338ec8e312f0",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
+   "test": null,
+   "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
+  },
+  {
+   "id": "AG-011",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "44584033cde7",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "語氣與 persona 漂移"
+  },
+  {
+   "id": "AG-012",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "1861a616330f",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "語氣與 persona 漂移"
+  },
+  {
+   "id": "AG-013",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "a8f72b7445d3",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回覆冗長、語言不一致或過度客套"
+  },
+  {
+   "id": "AG-014",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "c28ce61f0121",
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/zh-tw-guard.py",
+   "test": "config/ai/claude/hooks/tests/test_zh_tw_guard.sh",
+   "origin": "回覆出現簡體、英文或日文段落"
+  },
+  {
+   "id": "AG-015",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "9980460acfbc",
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/zh-tw-guard.py",
+   "test": "config/ai/claude/hooks/tests/test_zh_tw_guard.sh",
+   "origin": "回覆出現簡體、英文或日文段落（只擋散文，docs 與 comments 靠判斷）"
+  },
+  {
+   "id": "AG-016",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "ae284c5cbdee",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回覆冗長、語言不一致或過度客套"
+  },
+  {
+   "id": "AG-017",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "bc8b5c2c2c72",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回覆冗長、語言不一致或過度客套"
+  },
+  {
+   "id": "AG-018",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "612038ff3e35",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回覆冗長、語言不一致或過度客套"
+  },
+  {
+   "id": "AG-019",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "90aec2f431a1",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回覆冗長、語言不一致或過度客套"
+  },
+  {
+   "id": "AG-020",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "a39994eba083",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回覆冗長、語言不一致或過度客套"
+  },
+  {
+   "id": "AG-021",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "d61d297919e1",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回覆冗長、語言不一致或過度客套"
+  },
+  {
+   "id": "AG-022",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "730acaeee42e",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回覆冗長、語言不一致或過度客套"
+  },
+  {
+   "id": "AG-023",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "58fc323621ea",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回覆冗長、語言不一致或過度客套"
+  },
+  {
+   "id": "AG-024",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "050ea70e8586",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回覆冗長、語言不一致或過度客套"
+  },
+  {
+   "id": "AG-025",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "555f43c0ac17",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "未查證就陳述、猜測補完"
+  },
+  {
+   "id": "AG-026",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "66542e0a6ef6",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "未查證就陳述、猜測補完"
+  },
+  {
+   "id": "AG-027",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "fea26f5e009f",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "未查證就陳述、猜測補完"
+  },
+  {
+   "id": "AG-028",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "36ffa8203e4e",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "未查證就陳述、猜測補完"
+  },
+  {
+   "id": "AG-029",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "2640326daaaf",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "該自己做的事丟回 Miyago，或不該問卻問"
+  },
+  {
+   "id": "AG-030",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "719e9fc952a7",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "該自己做的事丟回 Miyago，或不該問卻問"
+  },
+  {
+   "id": "AG-031",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "ed71f262d1e8",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "該自己做的事丟回 Miyago，或不該問卻問"
+  },
+  {
+   "id": "AG-032",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "9c73ea400e13",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "該自己做的事丟回 Miyago，或不該問卻問"
+  },
+  {
+   "id": "AG-033",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "c103338b09d1",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "該自己做的事丟回 Miyago，或不該問卻問"
+  },
+  {
+   "id": "AG-034",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "aaa25b81a72a",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "範圍失控、順手改無關檔案或越權動作"
+  },
+  {
+   "id": "AG-035",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "ff87960da7f5",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "範圍失控、順手改無關檔案或越權動作"
+  },
+  {
+   "id": "AG-036",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "10d7e23f25f4",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "範圍失控、順手改無關檔案或越權動作"
+  },
+  {
+   "id": "AG-037",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "85dc2d7160bd",
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/ops-write-guard.sh",
+   "test": "config/ai/claude/hooks/tests/test_ops_write_guard.sh",
+   "origin": "對 production 做 destructive kubectl/gcloud 操作（只覆蓋 ops 指令，其餘靠判斷）"
+  },
+  {
+   "id": "AG-038",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "aa0134723b8f",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "過度設計與無用抽象"
+  },
+  {
+   "id": "AG-039",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "032d26fc30ce",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "過度設計與無用抽象"
+  },
+  {
+   "id": "AG-040",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "0b3e19a750f3",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "過度設計與無用抽象"
+  },
+  {
+   "id": "AG-041",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "72572c7e3a54",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "過度設計與無用抽象"
+  },
+  {
+   "id": "AG-042",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "794f9390d145",
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/secret-guard.sh",
+   "test": "config/ai/claude/hooks/tests/test_secret_guard.sh",
+   "origin": "指令把本機憑證印進 context（只擋憑證 CLI 子指令；secret 出現在 argument 或檔案靠判斷）"
+  },
+  {
+   "id": "AG-043",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "22d59bf2f754",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "secret 外洩、驗證不成比例"
+  },
+  {
+   "id": "AG-044",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "3ef3debe7d29",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "secret 外洩、驗證不成比例"
+  },
+  {
+   "id": "AG-045",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "d8d0bd07baa4",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "secret 外洩、驗證不成比例"
+  },
+  {
+   "id": "AG-046",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "e3b579585a6e",
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/completion-evidence-guard.py",
+   "test": "config/ai/claude/hooks/tests/test_completion_evidence_guard.sh",
+   "origin": "未驗證就宣告完成（hook 只檢查改檔後有無驗證動作，驗收是否充分仍靠判斷）"
+  },
+  {
+   "id": "AG-047",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "8950680f7883",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "未驗證就宣告完成"
+  },
+  {
+   "id": "AG-048",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "8c1b910f9930",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "未驗證就宣告完成"
+  },
+  {
+   "id": "AG-049",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "19e8920729ac",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "adapter 削弱共用契約"
+  },
+  {
+   "id": "AG-050",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "00c9c2a02e61",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "adapter 削弱共用契約"
+  },
+  {
+   "id": "CL-001",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "1b3c5926fe52",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "Claude runtime 角色與語言設定走樣"
+  },
+  {
+   "id": "CL-002",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "8618c710c959",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "Claude runtime 角色與語言設定走樣"
+  },
+  {
+   "id": "CL-003",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "34747a363536",
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/zh-tw-guard.py",
+   "test": "config/ai/claude/hooks/tests/test_zh_tw_guard.sh",
+   "origin": "回覆出現簡體、英文或日文段落"
+  },
+  {
+   "id": "CL-004",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "68de65304eb7",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "Claude runtime 角色與語言設定走樣"
+  },
+  {
+   "id": "CL-005",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "0d93a4569306",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "Claude runtime 角色與語言設定走樣"
+  },
+  {
+   "id": "CL-006",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "ac607f04591b",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "effort 與背景工作誤用（zombie wait）"
+  },
+  {
+   "id": "CL-007",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "8c0e9b036049",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "effort 與背景工作誤用（zombie wait）"
+  },
+  {
+   "id": "CL-008",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "2e57485a7ccf",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "effort 與背景工作誤用（zombie wait）"
+  },
+  {
+   "id": "CL-009",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "6c415fbc16d0",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "effort 與背景工作誤用（zombie wait）"
+  },
+  {
+   "id": "CL-010",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "a84b795b9a46",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "派工、審查關卡與 role 邊界失守"
+  },
+  {
+   "id": "CL-011",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "c28a95c9baaa",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "派工、審查關卡與 role 邊界失守"
+  },
+  {
+   "id": "CL-012",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "30e7c5564024",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "派工、審查關卡與 role 邊界失守"
+  },
+  {
+   "id": "CL-013",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "1b8256d9fd24",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "派工、審查關卡與 role 邊界失守"
+  },
+  {
+   "id": "CL-014",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "49fdd781de40",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "派工、審查關卡與 role 邊界失守"
+  },
+  {
+   "id": "CL-015",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "8adf15ce692d",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "派工、審查關卡與 role 邊界失守"
+  },
+  {
+   "id": "CL-016",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "94cfd495e0d5",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "派工、審查關卡與 role 邊界失守"
+  },
+  {
+   "id": "CL-017",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "2663553dc258",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "大型變更跳過 spec / TDD"
+  },
+  {
+   "id": "CL-018",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "ea9b7af0c625",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "大型變更跳過 spec / TDD"
+  },
+  {
+   "id": "CL-019",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "56d2b162c673",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "大型變更跳過 spec / TDD"
+  },
+  {
+   "id": "CL-020",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "00408c78d31b",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "大型變更跳過 spec / TDD"
+  },
+  {
+   "id": "CL-021",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "8d5d2f3f416c",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "session 記錄與 commit 順序錯亂"
+  },
+  {
+   "id": "CL-022",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "4a0c1e9a2f8e",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "session 記錄與 commit 順序錯亂"
+  },
+  {
+   "id": "CL-023",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "a1bb82952332",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "session 記錄與 commit 順序錯亂"
+  },
+  {
+   "id": "CL-024",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "2bc85999b464",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "session 記錄與 commit 順序錯亂"
+  },
+  {
+   "id": "CL-025",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "2f2959f156e6",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "memory 該寫沒寫或寫錯位置"
+  },
+  {
+   "id": "CL-026",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "1b3adae9e130",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "memory 該寫沒寫或寫錯位置"
+  },
+  {
+   "id": "CL-027",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "6f13310f2735",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "memory 該寫沒寫或寫錯位置"
+  },
+  {
+   "id": "CL-028",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "b35f71e6ee49",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "memory 該寫沒寫或寫錯位置"
+  },
+  {
+   "id": "CL-029",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "28eff8ae864f",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "memory 該寫沒寫或寫錯位置"
+  },
+  {
+   "id": "CL-030",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "d2a88bd99457",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "memory 該寫沒寫或寫錯位置"
+  },
+  {
+   "id": "CL-031",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "9b3f6f77d138",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "memory 該寫沒寫或寫錯位置"
+  },
+  {
+   "id": "MM-001",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "f18497b14683",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "persona 與交付格式走樣"
+  },
+  {
+   "id": "MM-002",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "dc9b593cce31",
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/zh-tw-guard.py",
+   "test": "config/ai/claude/hooks/tests/test_zh_tw_guard.sh",
+   "origin": "回覆出現簡體、英文或日文段落"
+  },
+  {
+   "id": "MM-003",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "d8360184e1c0",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "persona 與交付格式走樣"
+  },
+  {
+   "id": "MM-004",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "33c093cde52f",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "persona 與交付格式走樣"
+  },
+  {
+   "id": "MM-005",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "8be30ec70d03",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "persona 與交付格式走樣"
+  },
+  {
+   "id": "MM-006",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "bd22ee299548",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "persona 與交付格式走樣"
+  },
+  {
+   "id": "MM-007",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "37f7264cfedf",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工程偏好沒被記得（context 壓縮、commit、模型選擇）"
+  },
+  {
+   "id": "MM-008",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "33886757a35c",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工程偏好沒被記得（context 壓縮、commit、模型選擇）"
+  },
+  {
+   "id": "MM-009",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "9613d2c1c6c5",
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/read-guard.sh",
+   "test": "config/ai/claude/hooks/tests/test_read_guard.sh",
+   "origin": "整份大檔灌進 context（只擋無 offset/limit 的 Read，logs 與 sessions 搜尋靠判斷）"
+  },
+  {
+   "id": "MM-010",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "ee6fa8f541bf",
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/commit-attribution-guard.sh",
+   "test": "config/ai/claude/hooks/tests/test_commit_attribution_guard.sh",
+   "origin": "commit message 帶 AI attribution"
+  },
+  {
+   "id": "MM-011",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "769173f36567",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工程偏好沒被記得（context 壓縮、commit、模型選擇）"
+  },
+  {
+   "id": "MM-012",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "f1ad90185e1d",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工程偏好沒被記得（context 壓縮、commit、模型選擇）"
+  },
+  {
+   "id": "MM-013",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "1e9d513f2bb2",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/destructive-guard.sh",
+   "test": null,
+   "origin": "使用 sudo（hook 只回 ask，bypass 模式不擋；docker run 靠判斷）"
+  },
+  {
+   "id": "MM-014",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "6c5ccb0fd7e4",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "安全與環境規則被忽略（sudo、secret、shell 設定）"
+  },
+  {
+   "id": "MM-015",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "a9bc078b5fc0",
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/secret-guard.sh",
+   "test": "config/ai/claude/hooks/tests/test_secret_guard.sh",
+   "origin": "指令把本機憑證印進 context（只擋憑證 CLI 子指令；argument 與 log 內的值靠判斷）"
+  },
+  {
+   "id": "MM-016",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "c973ca770e62",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "安全與環境規則被忽略（sudo、secret、shell 設定）"
+  },
+  {
+   "id": "MM-017",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "02a4c6d049ff",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "安全與環境規則被忽略（sudo、secret、shell 設定）"
+  },
+  {
+   "id": "MM-018",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "c5e7c97fa979",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "安全與環境規則被忽略（sudo、secret、shell 設定）"
+  },
+  {
+   "id": "MM-019",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "c2535b9e6e3c",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "安全與環境規則被忽略（sudo、secret、shell 設定）"
+  },
+  {
+   "id": "MM-020",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "6f0a52bbab64",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "參考資訊與外部成本（Copilot 額度、記帳）被遺漏"
+  },
+  {
+   "id": "MM-021",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "1b9f8ffcb3f6",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "參考資訊與外部成本（Copilot 額度、記帳）被遺漏"
+  },
+  {
+   "id": "MM-022",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "2f327dbde748",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "參考資訊與外部成本（Copilot 額度、記帳）被遺漏"
+  },
+  {
+   "id": "MM-023",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "06ba9d515be0",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "參考資訊與外部成本（Copilot 額度、記帳）被遺漏"
+  },
+  {
+   "id": "PF-001",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "a485f2012c27",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "把偏好套錯情境"
+  },
+  {
+   "id": "PF-002",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "2319232df402",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "把偏好套錯情境"
+  },
+  {
+   "id": "PF-003",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "8d367ee00359",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "把偏好套錯情境"
+  },
+  {
+   "id": "PF-004",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "22840b2c9745",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-005",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "50b34605cc75",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-006",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "22dbcc1cc7a7",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-007",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "9f981f2c2857",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-008",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "a0c7e4ffd280",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-009",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "9939fcc14040",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-010",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "d982a95cdb7e",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-011",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "c111cfcdd727",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-012",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "f754fd840b97",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-013",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "eb906ee7e8dd",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-014",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "1932cbe75725",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-015",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "017c51fb9496",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-016",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "ce19235648de",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-017",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "a26167ea517d",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-018",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "ffdc96332ef5",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-019",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "686707888c65",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-020",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "332910525586",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-021",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "0cad988fe111",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-022",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "62e86e4fc7a8",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-023",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "17b8793f105b",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-024",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "d0dd856cd90a",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-025",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "7d19524e7470",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-026",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "c800cb3ae428",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-027",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "e10133b4e994",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-028",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "ca9a2ac0cff2",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-029",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "641094024def",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-030",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "5ee13202601e",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-031",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "ba1f8e18ee19",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-032",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "9ed81ccc535c",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-033",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "b545f79ba0db",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-034",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "87a37b2f9836",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-035",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "9a5121fdadbc",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "改完驗證過卻停下來問提交推送；release 先問（force push 與刪遠端分支/tag 已由 destructive-guard 硬擋，文字已刪）"
+  },
+  {
+   "id": "PF-036",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "1dcbf05deb8b",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-037",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "78814310ca2f",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "工作風格偏好沒被遵守"
+  },
+  {
+   "id": "PF-038",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "4e898dfc693f",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "慣用語被誤解"
+  },
+  {
+   "id": "PF-039",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "c458ef9cb396",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "慣用語被誤解"
+  },
+  {
+   "id": "PF-040",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "89f6365480e0",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "慣用語被誤解"
+  },
+  {
+   "id": "PF-041",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "d3c76b326b16",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "慣用語被誤解"
+  },
+  {
+   "id": "PF-042",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "ebecc410aae1",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "記憶與個人模型被汙染或過度推論"
+  },
+  {
+   "id": "PF-043",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "0cb014fdbb6b",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "記憶與個人模型被汙染或過度推論"
+  },
+  {
+   "id": "PF-044",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "fb7a5b5cb656",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "記憶與個人模型被汙染或過度推論"
+  },
+  {
+   "id": "PF-045",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "9cb1aed921bf",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "記憶與個人模型被汙染或過度推論"
+  },
+  {
+   "id": "PF-046",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "ce48837ac746",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回報長度與幽默偏好走樣"
+  },
+  {
+   "id": "PF-047",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "83b0a50a1bdf",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回報長度與幽默偏好走樣"
+  },
+  {
+   "id": "PF-048",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "0fb9b131c6f3",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回報長度與幽默偏好走樣"
+  },
+  {
+   "id": "PF-049",
+   "file": "config/ai/personal-model/PROFILE.md",
+   "text_sha": "3569edd4660c",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "回報長度與幽默偏好走樣"
+  }
+ ],
+ "hooks": [
+  {
+   "id": "HK-001",
+   "path": "config/ai/claude/hooks/pre-bash.sh",
+   "layer": "structure",
+   "test": null,
+   "origin": "PreToolUse(Bash) dispatcher，行為由下列 guard 的測試覆蓋"
+  },
+  {
+   "id": "HK-002",
+   "path": "config/ai/claude/hooks/auto-yes.sh",
+   "layer": "structure",
+   "test": null,
+   "origin": "改寫 apt/npm/cp/mv 加非互動旗標，不擋"
+  },
+  {
+   "id": "HK-003",
+   "path": "config/ai/claude/hooks/git-add-guard.sh",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_git_add_guard.sh",
+   "origin": "git add . / -A 夾帶無關檔案"
+  },
+  {
+   "id": "HK-004",
+   "path": "config/ai/claude/hooks/commit-attribution-guard.sh",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_commit_attribution_guard.sh",
+   "origin": "commit message 帶 AI attribution"
+  },
+  {
+   "id": "HK-005",
+   "path": "config/ai/claude/hooks/ops-write-guard.sh",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_ops_write_guard.sh",
+   "origin": "對 production 做 destructive kubectl/gcloud 操作"
+  },
+  {
+   "id": "HK-006",
+   "path": "config/ai/claude/hooks/destructive-guard.sh",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_destructive_guard.sh",
+   "origin": "SQL DROP/TRUNCATE、force push、刪遠端分支/tag（其餘只 ask）"
+  },
+  {
+   "id": "HK-007",
+   "path": "config/ai/claude/hooks/secret-guard.sh",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_secret_guard.sh",
+   "origin": "指令把本機憑證印進 context"
+  },
+  {
+   "id": "HK-008",
+   "path": "config/ai/claude/hooks/slack-zh-guard.sh",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_slack_zh_guard.sh",
+   "origin": "對外 Slack 訊息用了非繁體中文"
+  },
+  {
+   "id": "HK-009",
+   "path": "config/ai/claude/hooks/read-guard.sh",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_read_guard.sh",
+   "origin": "大檔不帶 offset/limit 整份讀進 context"
+  },
+  {
+   "id": "HK-010",
+   "path": "config/ai/claude/hooks/zh-tw-guard.py",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_zh_tw_guard.sh",
+   "origin": "回覆出現簡體、英文或日文段落（regex 判讀散文，非語義）"
+  },
+  {
+   "id": "HK-011",
+   "path": "config/ai/claude/hooks/goal-handoff-guard.py",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_goal_handoff_guard.sh",
+   "origin": "/goal 期間用問句把下一步丟回 Miyago（regex 判讀散文）"
+  },
+  {
+   "id": "HK-012",
+   "path": "config/ai/claude/hooks/instructions-loaded-reminder.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "載入規則後的重點提醒"
+  },
+  {
+   "id": "HK-013",
+   "path": "config/ai/claude/hooks/persona-reminder.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "人設與輸出規則漂移"
+  },
+  {
+   "id": "HK-014",
+   "path": "config/ai/claude/hooks/prompt-submit.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "重任務沒先規劃（think-first 提醒）"
+  },
+  {
+   "id": "HK-015",
+   "path": "config/ai/claude/hooks/pre-compact-instructions.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "compact 時遺失關鍵上下文"
+  },
+  {
+   "id": "HK-016",
+   "path": "config/ai/claude/hooks/post-compact-reminder.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "compact 後規則遺失"
+  },
+  {
+   "id": "HK-017",
+   "path": "config/ai/claude/hooks/subagent-stop-reminder.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "subagent 回報格式走樣"
+  },
+  {
+   "id": "HK-018",
+   "path": "config/ai/claude/hooks/task-completed-reminder.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "任務完成沒附驗證"
+  },
+  {
+   "id": "HK-019",
+   "path": "config/ai/claude/hooks/git-push-ci-reminder.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "push 後忘了追 CI"
+  },
+  {
+   "id": "HK-020",
+   "path": "config/ai/claude/hooks/suggest-compact.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "長 session 沒壓縮上下文"
+  },
+  {
+   "id": "HK-021",
+   "path": "config/ai/claude/hooks/cwd-context.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "切換目錄後上下文不明"
+  },
+  {
+   "id": "HK-022",
+   "path": "config/ai/claude/hooks/path-hint.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "指令失敗時路徑猜錯"
+  },
+  {
+   "id": "HK-023",
+   "path": "config/ai/claude/hooks/sre-inventory-stale-check.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "SRE 清單過期沒提醒"
+  },
+  {
+   "id": "HK-024",
+   "path": "config/ai/claude/hooks/daily-interview-reminder.sh",
+   "layer": "reminder",
+   "test": "config/ai/claude/hooks/tests/test_daily_interview_reminder.sh",
+   "origin": "每日訪談忘了做"
+  },
+  {
+   "id": "HK-025",
+   "path": "config/ai/claude/hooks/session-claim.sh",
+   "layer": "reminder",
+   "test": null,
+   "origin": "多 session 同時改同一檔"
+  },
+  {
+   "id": "HK-026",
+   "path": "config/ai/claude/hooks/memory-sync.sh",
+   "layer": "structure",
+   "test": null,
+   "origin": "工作站與本機 memory 不同步"
+  },
+  {
+   "id": "HK-027",
+   "path": "config/ai/claude/hooks/agent-stack-auto-update.sh",
+   "layer": "structure",
+   "test": null,
+   "origin": "agent 工具版本落後"
+  },
+  {
+   "id": "HK-028",
+   "path": "config/ai/claude/hooks/herdr-agent-state.sh",
+   "layer": "structure",
+   "test": null,
+   "origin": "herdr 看不到 agent 狀態"
+  },
+  {
+   "id": "HK-029",
+   "path": "config/ai/claude/hooks/post-tool-use-format.sh",
+   "layer": "structure",
+   "test": null,
+   "origin": "改檔後格式不一致"
+  },
+  {
+   "id": "HK-030",
+   "path": "config/ai/claude/hooks/jev-compaction-shadow.sh",
+   "layer": "structure",
+   "test": null,
+   "origin": "Jev 影子紀錄（觀測用，不影響行為）"
+  },
+  {
+   "id": "HK-031",
+   "path": "config/ai/claude/hooks/jev-context-shadow.sh",
+   "layer": "structure",
+   "test": null,
+   "origin": "Jev 影子紀錄（觀測用，不影響行為）"
+  },
+  {
+   "id": "HK-032",
+   "path": "config/ai/claude/hooks/completion-evidence-guard.py",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_completion_evidence_guard.sh",
+   "origin": "最後一次改檔之後沒跑驗證就結束回合（只看 transcript 結構）"
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ops-write-guard.sh 的回歸測試：Tier 1 在 production（或無法確認 context）回 deny、非 production 回 ask，
-# Tier 2/3、bypass 與 gcloud 的行為也在這裡。已知還存在的漏洞以 GAP 標註。
+# Tier 2 在 production 也回 deny、非 production 只給 systemMessage，Tier 3、bypass 與 gcloud 的行為也在這裡。已知還存在的漏洞以 GAP 標註。
 # kubectl / gcloud 都用 PATH 前置的 stub：kubectl 只回應 `config current-context`（值由 STUB_CTX 控制，
 # `!fail` 代表指令失敗），其他呼叫或任何 gcloud 呼叫都會留下記號，結尾檢查沒有被碰過。
 # 危險指令只以 JSON 字串餵給 hook，不會被執行。HOOK 可用環境變數覆寫（teeth check 用）。
@@ -211,17 +211,17 @@ for w in 'op run --' 'mise exec --' 'setsid' 'noglob' 'coproc' 'stdbuf -oL' 'wat
   name=$(printf '%s' "$w" | tr -c 'a-zA-Z0-9\n' '_')
   run "wrap_t1_prod_$name" deny "$PROD" "$w kubectl delete pod x" 'kubectl delete'
   run "wrap_t1_dev_$name" ask "$DEV" "$w kubectl delete pod x" 'kubectl delete'
-  run "wrap_t2_prod_$name" ask "$PROD" "$w kubectl apply -f a.yaml" 'Tier 2 mutating on PRODUCTION'
+  run "wrap_t2_prod_$name" deny "$PROD" "$w kubectl apply -f a.yaml" 'production 的變更操作'
   run "wrap_t0_prod_$name" none "$PROD" "$w kubectl get pods"
 done
-run wrap_docker_image_t2_prod ask "$PROD" 'docker run --rm -v ~/.kube:/root/.kube bitnami/kubectl apply -f a.yaml' 'Tier 2 mutating on PRODUCTION'
+run wrap_docker_image_t2_prod deny "$PROD" 'docker run --rm -v ~/.kube:/root/.kube bitnami/kubectl apply -f a.yaml' 'production 的變更操作'
 run wrap_docker_exec_t1_prod deny "$PROD" 'docker exec tools kubectl delete pod x' 'kubectl delete'
 run wrap_find_exec_prod deny "$PROD" "find . -name '*.yaml' -exec kubectl delete -f {} \\;" 'kubectl delete'
 run wrap_gcloud_unknown deny '' 'op run -- gcloud compute instances delete vm1' 'gcloud destructive'
 run wrap_kubecolor_prod deny "$PROD" 'kubecolor delete pod x' 'kubectl delete'
 run fn_keyword_body_prod deny "$PROD" 'function f { kubectl delete pod x; }; f' 'kubectl delete'
 run fn_parens_body_prod deny "$PROD" 'f() { kubectl delete pod x; }; f' 'kubectl delete'
-run fn_keyword_body_t2_prod ask "$PROD" 'function f { kubectl apply -f a.yaml; }; f' 'Tier 2 mutating on PRODUCTION'
+run fn_keyword_body_t2_prod deny "$PROD" 'function f { kubectl apply -f a.yaml; }; f' 'production 的變更操作'
 run then_else_prod deny "$PROD" 'if true; then kubectl delete pod x; else echo no; fi' 'kubectl delete'
 run then_newline_prod deny "$PROD" $'if true\nthen\n  kubectl delete pod x\nfi' 'kubectl delete'
 run for_newlines_prod deny "$PROD" $'for p in a b\ndo\nkubectl delete pod $p\ndone' 'kubectl delete'
@@ -232,7 +232,7 @@ run amp_redirect_prod deny "$PROD" 'kubectl delete pod x &>/dev/null' 'kubectl d
 run proc_subst_prod deny "$PROD" 'cat x.yaml | tee >(kubectl delete -f -)' 'kubectl delete'
 # $'...' 引號
 run ansi_c_quote_swallow_prod deny "$PROD" "echo \$'it\\'s' ; kubectl delete pod x ; echo 'done'" 'kubectl delete'
-run ansi_c_quote_swallow_t2_prod ask "$PROD" "echo \$'it\\'s' ; kubectl apply -f a.yaml ; echo 'done'" 'Tier 2'
+run ansi_c_quote_swallow_t2_prod deny "$PROD" "echo \$'it\\'s' ; kubectl apply -f a.yaml ; echo 'done'" 'Tier 2'
 run ansi_c_quoted_verb_prod deny "$PROD" "kubectl \$'delete' pod x" 'kubectl delete'
 run ansi_c_quote_in_echo none "$PROD" "echo \$'kubectl delete pod x'"
 # 印出來的字 pipe 進 shell、here-string、git alias
@@ -275,32 +275,32 @@ run t1_gh_body_not_executed none "$PROD" 'gh pr create --title x --body "kubectl
 run t1_jq_arg_not_executed none "$PROD" 'jq -n --arg c "kubectl delete pod x" "{c:\$c}"'
 run t1_string_arg_mentions_kubectl none "$PROD" 'bun run notify "please run kubectl delete pod x"'
 
-# --- Tier 2：production ask，非 production 只給 systemMessage ---
+# --- Tier 2：production deny，非 production 只給 systemMessage ---
 for v in 'apply -f x.yaml' 'patch deploy web -p {}' 'edit deploy web' 'scale deploy web --replicas=2' \
   'annotate pod x a=b' 'label pod x a=b' 'set image deploy/web c=img' 'create ns foo' \
   'rollout restart deploy/web' 'rollout undo deploy/web' 'rollout pause deploy/web' 'rollout resume deploy/web'; do
   name=$(printf '%s' "$v" | cut -d' ' -f1-2 | tr ' /' '__')
-  run "t2_prod_$name" ask "$PROD" "kubectl $v" 'Tier 2 mutating on PRODUCTION'
+  run "t2_prod_$name" deny "$PROD" "kubectl $v" 'production 的變更操作'
   run "t2_dev_$name" msg "$DEV" "kubectl $v" 'Tier 2 non-prod'
 done
-run t2_prod_context_case_insensitive ask 'GKE_Production' 'kubectl apply -f x.yaml' 'PRODUCTION'
-run t2_prod_inline_beats_stub ask "$DEV" "kubectl apply -f x.yaml --context=$PROD" "context=$PROD"
+run t2_prod_context_case_insensitive deny 'GKE_Production' 'kubectl apply -f x.yaml' 'production'
+run t2_prod_inline_beats_stub deny "$DEV" "kubectl apply -f x.yaml --context=$PROD" "context=$PROD"
 run t2_dev_inline_beats_stub msg "$PROD" 'kubectl apply -f x.yaml --context=staging' 'context=staging'
-run t2_prod_context_flag_space ask "$DEV" "kubectl --context $PROD apply -f x.yaml" "context=$PROD"
+run t2_prod_context_flag_space deny "$DEV" "kubectl --context $PROD apply -f x.yaml" "context=$PROD"
 run t2_no_ctx_is_non_prod msg '' 'kubectl apply -f x.yaml' 'context=<unknown>'
 run t2_dev_ns_label msg "$DEV" 'kubectl apply -f x.yaml -n app' 'ns=app'
 # production 的定義放寬到 prod / prd 縮寫之後的連帶結果（預期）：這些 context 的 Tier 2 與 use-context
 # 由 systemMessage 變成 ask
-run t2_prod_cluster_abbrev ask 'prod-cluster' 'kubectl apply -f x.yaml' 'Tier 2 mutating on PRODUCTION'
-run t2_prd_underscore_abbrev ask 'gke_x_prd_1' 'kubectl rollout restart deploy/api' 'Tier 2 mutating on PRODUCTION'
+run t2_prod_cluster_abbrev deny 'prod-cluster' 'kubectl apply -f x.yaml' 'production 的變更操作'
+run t2_prd_underscore_abbrev deny 'gke_x_prd_1' 'kubectl rollout restart deploy/api' 'production 的變更操作'
 run t2_nonprod_stays_msg msg 'acme-non-prod' 'kubectl apply -f x.yaml' 'Tier 2 non-prod'
-run t2_prod_abbrev ask 'gke_proj_prod-cluster' 'kubectl apply -f x.yaml' 'Tier 2 mutating on PRODUCTION'
-run t2_prd_abbrev ask 'foo-prd' 'kubectl apply -f x.yaml' 'Tier 2 mutating on PRODUCTION'
+run t2_prod_abbrev deny 'gke_proj_prod-cluster' 'kubectl apply -f x.yaml' 'production 的變更操作'
+run t2_prd_abbrev deny 'foo-prd' 'kubectl apply -f x.yaml' 'production 的變更操作'
 run t2_product_is_not_prod msg 'product-dev' 'kubectl apply -f x.yaml' 'Tier 2 non-prod'
-run t2_rollout_flag_before_sub ask "$PROD" 'kubectl rollout -n app restart deploy/web' 'rollout restart'
+run t2_rollout_flag_before_sub deny "$PROD" 'kubectl rollout -n app restart deploy/web' 'rollout restart'
 # GAP: 會刪東西的 Tier 2 用法（apply --prune、scale --replicas=0）仍然只是 Tier 2，production 不會 deny
-run t2_apply_prune_prod ask "$PROD" 'kubectl apply --prune -f x.yaml' 'Tier 2'
-run t2_scale_to_zero_prod ask "$PROD" 'kubectl scale deploy web --replicas=0' 'Tier 2'
+run t2_apply_prune_prod deny "$PROD" 'kubectl apply --prune -f x.yaml' 'Tier 2'
+run t2_scale_to_zero_prod deny "$PROD" 'kubectl scale deploy web --replicas=0' 'Tier 2'
 
 # --- Tier 3：只提示 context / namespace，不做決定（production 也一樣）---
 run t3_exec_dev msg "$DEV" 'kubectl exec -it web-1 -- sh' 'context-sensitive'
@@ -408,7 +408,7 @@ run g2_replace msg '' 'gcloud run services replace s.yaml' 'gcloud mutating'
 run g2_global_flag_before_group msg '' 'gcloud --project=p1 compute instances create vm1' 'gcloud mutating'
 run g2_prod_project_still_msg msg '' 'gcloud compute instances create vm1 --project=acme-production' 'gcloud mutating'
 # 同一條指令帶 kubectl 時才有 context 可判斷，production 才會 ask
-run g2_with_kubectl_prod ask "$PROD" 'gcloud compute instances create vm1; kubectl get pods' 'Tier 2 mutating on PRODUCTION'
+run g2_with_kubectl_prod deny "$PROD" 'gcloud compute instances create vm1; kubectl get pods' 'production 的變更操作'
 run g2_with_kubectl_dev msg "$DEV" 'gcloud compute instances create vm1; kubectl get pods' 'gcloud mutating'
 
 # --- gcloud：唯讀 / 無關 ---
@@ -430,7 +430,7 @@ run bypass_gcloud_prod_project_denied deny '' 'SRE_GUARD_BYPASS=INC-42 gcloud co
 run bypass_dev_t1 allow "$DEV" 'SRE_GUARD_BYPASS=hotfix kubectl delete pod x' 'bypass: hotfix'
 run bypass_dev_t1_after_export allow "$DEV" 'export SRE_GUARD_BYPASS=hotfix; kubectl delete pod x' 'bypass: hotfix'
 run bypass_first_token_only allow "$DEV" 'SRE_GUARD_BYPASS=a SRE_GUARD_BYPASS=b kubectl delete pod x' 'bypass: a'
-run bypass_prod_t2 allow "$PROD" 'SRE_GUARD_BYPASS=cicd-watch kubectl apply -f x.yaml' 'bypass: cicd-watch'
+run bypass_prod_t2 deny "$PROD" 'SRE_GUARD_BYPASS=cicd-watch kubectl apply -f x.yaml' 'Tier 2'
 run bypass_prod_use_context allow "$DEV" "SRE_GUARD_BYPASS=manual-override kubectl config use-context $PROD" 'bypass: manual-override'
 run bypass_gcloud_dev_project allow '' 'SRE_GUARD_BYPASS=INC-42 gcloud compute instances delete vm1 --project=my-dev' 'bypass: INC-42'
 run bypass_on_unrelated_command allow '' 'SRE_GUARD_BYPASS=x ls' 'bypass: x'
@@ -439,7 +439,7 @@ run bypass_empty_reason_dev ask "$DEV" 'SRE_GUARD_BYPASS= kubectl delete pod x' 
 run bypass_empty_reason_prod deny "$PROD" 'SRE_GUARD_BYPASS= kubectl delete pod x' 'Tier 1'
 run bypass_empty_quotes_dev ask "$DEV" 'SRE_GUARD_BYPASS="" kubectl delete pod x' 'Tier 1'
 run bypass_empty_single_quotes_dev ask "$DEV" "SRE_GUARD_BYPASS='' kubectl delete pod x" 'Tier 1'
-run bypass_empty_reason_prod_t2 ask "$PROD" 'SRE_GUARD_BYPASS= kubectl apply -f x.yaml' 'Tier 2'
+run bypass_empty_reason_prod_t2 deny "$PROD" 'SRE_GUARD_BYPASS= kubectl apply -f x.yaml' 'Tier 2'
 run bypass_empty_reason_unrelated none '' 'SRE_GUARD_BYPASS= ls'
 # near-miss：變數名稱不完全相同或沒有 = 就不是 bypass
 run bypass_name_suffix ask "$DEV" 'SRE_GUARD_BYPASSED=1 kubectl delete pod x' 'Tier 1'

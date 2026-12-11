@@ -25,6 +25,8 @@ chmod +x "$T/stub"
 export MARKS="$MARK"
 export DOTFILE_HOOK_CLAUDE_CMD="$T/stub claude"
 export DOTFILE_HOOK_SECRET_CMD="$T/stub secret"
+# 預設把稽核與 mutation gate 換成不留 marker 的 true；專屬案例再換成 stub
+export DOTFILE_HOOK_AUDIT_CMD=true DOTFILE_HOOK_MUTATION_CMD=true
 unset DOTFILE_SKIP_TESTS
 
 check() {
@@ -70,12 +72,44 @@ stage script/utils/agent-secret; FAKE_RC=1 run_hook
 check secret_failure_blocks '[ $rc = 1 ]' "grep -q 'FAIL agent-secret' '$T/err'"
 reset
 
-# 4. 逃生門：放行、不跑測試、印一行提醒
+# 4. 逃生門：必須帶理由；值為 1 擋下；有理由放行、不跑測試、印一行提醒，並寫 .ai/skip-log
 stage config/ai/claude/hooks/foo.sh
 : > "$MARK"; (cd "$R" && FAKE_RC=1 DOTFILE_SKIP_TESTS=1 bash "$HOOK") > "$T/out" 2> "$T/err"; rc=$?
-check skip_env '[ $rc = 0 ]' "[ ! -s '$MARK' ]" "[ \"\$(wc -l < '$T/err' | tr -d ' ')\" = 1 ]" \
-  "grep -q DOTFILE_SKIP_TESTS '$T/err'"
+check skip_env_one_blocks '[ $rc = 1 ]' "[ ! -s '$MARK' ]" "grep -q '沒有理由' '$T/err'" "[ ! -e '$R/.ai/skip-log' ]"
+: > "$MARK"; (cd "$R" && FAKE_RC=1 DOTFILE_SKIP_TESTS="hook 測試壞了 先 commit" bash "$HOOK") > "$T/out" 2> "$T/err"; rc=$?
+check skip_env_reason '[ $rc = 0 ]' "[ ! -s '$MARK' ]" "[ \"\$(wc -l < '$T/err' | tr -d ' ')\" = 1 ]" \
+  "grep -q DOTFILE_SKIP_TESTS '$T/err'" "grep -q 'HEAD=none hook 測試壞了 先 commit' '$R/.ai/skip-log'" \
+  "grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2} HEAD=' '$R/.ai/skip-log'"
 reset
+/bin/rm -rf "$R/.ai"
+
+# 4b. rules audit / mutation gate 觸發
+export DOTFILE_HOOK_AUDIT_CMD="$T/stub audit" DOTFILE_HOOK_MUTATION_CMD="$T/stub mutation"
+stage config/ai/AGENTS.md; run_hook
+check audit_on_config_ai '[ $rc = 0 ]' "[ \"\$(cat '$MARK')\" = audit ]"
+reset
+stage config/ai/claude/hooks/foo.sh; run_hook
+check mutation_on_hooks '[ $rc = 0 ]' "[ \"\$(sort '$MARK' | tr '\n' ' ')\" = 'audit claude mutation ' ]"
+reset
+stage config/ai/shared/jev/x.py; run_hook
+check jev_no_mutation '[ $rc = 0 ]' "[ \"\$(sort '$MARK' | tr '\n' ' ')\" = 'audit claude ' ]"
+reset
+stage config/ai/AGENTS.md; FAKE_RC=1 run_hook
+check audit_failure_blocks '[ $rc = 1 ]' "grep -q 'FAIL rules audit' '$T/err'"
+reset
+stage README.md; run_hook
+check audit_not_for_unrelated '[ $rc = 0 ]' "[ ! -s '$MARK' ]"
+reset
+export DOTFILE_HOOK_AUDIT_CMD=true DOTFILE_HOOK_MUTATION_CMD=true
+
+# 4c. 預設稽核指令讀 index：registry 只在工作區、沒 stage 時必須擋下
+unset DOTFILE_HOOK_AUDIT_CMD
+mkdir -p "$R/config/ai/rules"; echo '{}' > "$R/config/ai/rules/registry.json"
+stage config/ai/AGENTS.md; run_hook
+check audit_reads_index '[ $rc = 1 ]' "grep -q '找不到 config/ai/rules/registry.json' '$T/err'"
+reset
+/bin/rm -rf "$R/config/ai/rules"
+export DOTFILE_HOOK_AUDIT_CMD=true
 
 # 5. settings.json：壞掉擋、合法放行（不呼叫任何測試）
 stage config/ai/claude/settings.json '{ not json'; run_hook
@@ -118,7 +152,7 @@ stage config/ai/claude/hooks/bar.sh; : > "$MARK"
 FAKE_RC=1 git -C "$R" commit -qm blocked > "$T/out" 2> "$T/err"; rc=$?
 check commit_blocked '[ $rc != 0 ]' "[ \"\$(git -C '$R' log --oneline | wc -l | tr -d ' ')\" = 2 ]"
 : > "$MARK"
-FAKE_RC=1 DOTFILE_SKIP_TESTS=1 git -C "$R" commit -qm skipped > "$T/out" 2> "$T/err"; rc=$?
+FAKE_RC=1 DOTFILE_SKIP_TESTS="測試用理由" git -C "$R" commit -qm skipped > "$T/out" 2> "$T/err"; rc=$?
 check commit_skip '[ $rc = 0 ]' "[ \"\$(git -C '$R' log --oneline | wc -l | tr -d ' ')\" = 3 ]"
 
 [ $fail = 0 ] && echo "all $n checks passed"

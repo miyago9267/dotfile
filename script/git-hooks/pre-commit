@@ -4,6 +4,8 @@
 #   config/ai/claude/hooks/**、config/ai/shared/jev/**  -> run-all.sh（約 30 秒，平行執行）
 #   script/utils/agent-secret*、script/utils/tests/**    -> test_agent_secret.sh（約 30 秒）
 #   config/ai/claude/settings.json                       -> jq -e . 合法性檢查
+#   config/ai/**                                         -> rules_audit.py --staged（規則 registry 稽核，讀 index）
+#   config/ai/claude/hooks/**                            -> mutation_gate.sh（block 類 hook 換空殼測試必須變紅，約 30 秒）
 #   所有 commit                                          -> portable_paths.py --check --staged
 #   其他 commit 直接放行。
 #
@@ -12,41 +14,58 @@
 #   再跑，成本高且容易與實際行為不一致。
 #   限制：部分 stage（git add -p）或有未 stage 的相關變更時，跑的是工作區，可能與
 #   實際要 commit 的內容不同；偵測到時會印警告，不會擋。
-#   例外：settings.json 的 JSON 檢查直接讀 index（git show :path），因為幾乎零成本。
+#   例外：settings.json 的 JSON 檢查與 rules_audit.py（--staged）直接讀 index，成本低，
+#   也避免別的 session 未提交的規則文字修改擋下無關提交。mutation gate 仍跑工作區。
 #
-# 逃生門：DOTFILE_SKIP_TESTS=1 git commit ...（會印一行提醒；不要用 --no-verify）。
-# 測試用覆寫：DOTFILE_HOOK_CLAUDE_CMD、DOTFILE_HOOK_SECRET_CMD 取代預設測試指令。
+# 逃生門：DOTFILE_SKIP_TESTS="<理由>" git commit ...（理由必填，值為 1 視為沒理由並擋下；
+#   理由連同日期與 HEAD 追加寫入 .ai/skip-log，會印一行提醒；不要用 --no-verify）。
+# 測試用覆寫：DOTFILE_HOOK_CLAUDE_CMD、DOTFILE_HOOK_SECRET_CMD、DOTFILE_HOOK_AUDIT_CMD、
+#   DOTFILE_HOOK_MUTATION_CMD 取代預設測試指令。
 # 缺 jq 或 python3 時印提示並略過對應檢查，不擋 commit。
 # 相容 bash 3.2（macOS 內建），不使用 bash 4+ 語法。
 set -u
 
 if [ "${DOTFILE_SKIP_TESTS:-}" = 1 ]; then
-  echo "[pre-commit] DOTFILE_SKIP_TESTS=1：略過回歸測試，記得事後手動重跑。" >&2
-  exit 0
+  echo "[pre-commit] DOTFILE_SKIP_TESTS=1 沒有理由，commit 已擋下。改用 DOTFILE_SKIP_TESTS=\"<理由>\" git commit ...（理由會連同日期與 HEAD 寫進 .ai/skip-log）。" >&2
+  exit 1
 fi
 
 root=$(git rev-parse --show-toplevel) || exit 0
 cd "$root" || exit 0
 
+if [ -n "${DOTFILE_SKIP_TESTS:-}" ]; then
+  mkdir -p .ai 2>/dev/null
+  head_sha=$(git rev-parse --short HEAD 2>/dev/null || echo none)
+  reason=$(printf '%s' "$DOTFILE_SKIP_TESTS" | tr '\n' ' ')
+  printf '%s HEAD=%s %s\n' "$(date +%Y-%m-%d)" "$head_sha" "$reason" >> .ai/skip-log
+  echo "[pre-commit] DOTFILE_SKIP_TESTS：略過回歸測試（理由已記入 .ai/skip-log），記得事後手動重跑。" >&2
+  exit 0
+fi
+
 # 寫死的機器路徑（docs/specs/portable-paths）：每次 commit 都看 staged 內容，不到一秒。
-portable="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/common/portable_paths.py"
+common="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/common"
+portable="$common/portable_paths.py"
 if command -v python3 >/dev/null 2>&1 && [ -f "$portable" ]; then
   if ! python3 "$portable" --check --staged --root "$root"; then
-    echo "[pre-commit] commit 已擋下。修正後重試；真的要略過請用 DOTFILE_SKIP_TESTS=1。" >&2
+    echo "[pre-commit] commit 已擋下。修正後重試；真的要略過請用 DOTFILE_SKIP_TESTS=\"<理由>\"。" >&2
     exit 1
   fi
 fi
 
-need_claude=0; need_secret=0; need_json=0
+need_claude=0; need_secret=0; need_json=0; need_audit=0; need_mutation=0
 while IFS= read -r -d '' f; do
   case "$f" in
-    config/ai/claude/hooks/*|config/ai/shared/jev/*) need_claude=1 ;;
+    config/ai/*) need_audit=1 ;;
+  esac
+  case "$f" in
+    config/ai/claude/hooks/*) need_claude=1; need_mutation=1 ;;
+    config/ai/shared/jev/*) need_claude=1 ;;
     script/utils/agent-secret*|script/utils/tests/*) need_secret=1 ;;
     config/ai/claude/settings.json) need_json=1 ;;
   esac
 done < <(git diff --cached --name-only -z)
 
-[ $((need_claude + need_secret + need_json)) = 0 ] && exit 0
+[ $((need_claude + need_secret + need_json + need_audit)) = 0 ] && exit 0
 
 # 警告：相關路徑有未 stage 的變更時，工作區與 staged 內容不同
 unstaged=$(git diff --name-only -- config/ai/claude/hooks config/ai/shared/jev \
@@ -55,6 +74,9 @@ if [ -n "$unstaged" ]; then
   echo "[pre-commit] 注意：以下相關檔案有未 stage 的變更，測試跑的是工作區內容：" >&2
   printf '%s\n' "$unstaged" | sed 's/^/  /' >&2
 fi
+
+# git commit <path> / -a 會用暫存 index；unset 之前先記下，稽核要讀同一份 index
+audit_index=${GIT_INDEX_FILE:-}
 
 # hook 執行時 git 會設定 GIT_DIR / GIT_INDEX_FILE 等；測試若在暫存 repo 內用 git 會被汙染
 # shellcheck disable=SC2046
@@ -78,11 +100,29 @@ run_suite() {
   fi
 }
 
+if [ "$need_audit" = 1 ]; then
+  if command -v python3 >/dev/null 2>&1; then
+    audit_env=
+    [ -n "$audit_index" ] && audit_env="GIT_INDEX_FILE='$audit_index' "
+    run_suite "rules audit" "${DOTFILE_HOOK_AUDIT_CMD:-${audit_env}python3 -I '$common/rules_audit.py' --staged --root '$root'}"
+  else
+    echo "[pre-commit] 缺 python3：略過 rules audit，請在有工具的機器補跑。" >&2
+  fi
+fi
+
 if [ "$need_claude" = 1 ]; then
   if command -v jq >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
     run_suite "claude hooks + jev tests" "${DOTFILE_HOOK_CLAUDE_CMD:-bash config/ai/claude/hooks/tests/run-all.sh}"
   else
     echo "[pre-commit] 缺 jq 或 python3：略過 claude hooks + jev tests，請在有工具的機器補跑。" >&2
+  fi
+fi
+
+if [ "$need_mutation" = 1 ]; then
+  if command -v python3 >/dev/null 2>&1; then
+    run_suite "mutation gate" "${DOTFILE_HOOK_MUTATION_CMD:-bash '$common/mutation_gate.sh' --root '$root'}"
+  else
+    echo "[pre-commit] 缺 python3：略過 mutation gate，請在有工具的機器補跑。" >&2
   fi
 fi
 
@@ -105,7 +145,7 @@ if [ "$need_json" = 1 ]; then
 fi
 
 if [ "$fail" = 1 ]; then
-  echo "[pre-commit] commit 已擋下。修正後重試；真的要略過請用 DOTFILE_SKIP_TESTS=1。" >&2
+  echo "[pre-commit] commit 已擋下。修正後重試；真的要略過請用 DOTFILE_SKIP_TESTS=\"<理由>\"。" >&2
   exit 1
 fi
 [ -n "$ran" ] && echo "[pre-commit] OK:$ran" >&2
