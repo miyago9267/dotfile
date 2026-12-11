@@ -7,7 +7,7 @@
 #
 # stdin 每行：<local ref> <local sha> <remote ref> <remote sha>；刪除 ref（local sha 全 0）放行。
 # 失敗就擋 push：把問題修好後再提交一次（不要用 --no-verify），再推送。
-# 缺 python3 時印提示並放行。相容 bash 3.2（macOS 內建），不使用 bash 4+ 語法。
+# 缺 python3（含 Windows Store 假捷徑這種跑不起來的）時印提示並放行。相容 bash 3.2（macOS 內建），不使用 bash 4+ 語法。
 set -u
 
 zero=0000000000000000000000000000000000000000
@@ -15,7 +15,7 @@ common="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/common"
 audit="$common/rules_audit.py"
 root=$(git rev-parse --show-toplevel) || exit 0
 
-if ! command -v python3 >/dev/null 2>&1; then
+if ! python3 -c pass >/dev/null 2>&1; then
   echo "[pre-push] 缺 python3：略過 rules audit，請在有工具的機器補跑。" >&2
   exit 0
 fi

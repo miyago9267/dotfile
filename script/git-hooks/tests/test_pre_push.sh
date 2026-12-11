@@ -90,5 +90,12 @@ sha=$(git -C "$R" rev-parse HEAD)
   | PATH="$T/nopy" /bin/bash "$T/lay/git-hooks/pre-push" origin x) > "$T/out" 2> "$T/err"; rc=$?
 check missing_python_allows '[ $rc = 0 ]' "grep -q '缺 python3' '$T/err'"
 
+# 7. python3 存在但跑不起來（Windows Store 假捷徑）時，視同缺 python3 放行
+mkdir -p "$T/stubpy"
+printf '#!/bin/sh\necho "Python was not found" >&2\nexit 49\n' > "$T/stubpy/python3"; chmod +x "$T/stubpy/python3"
+(cd "$R" && printf 'refs/heads/badtip %s refs/heads/badtip %s\n' "$sha" 0000000000000000000000000000000000000000 \
+  | PATH="$T/stubpy:$PATH" /bin/bash "$T/lay/git-hooks/pre-push" origin x) > "$T/out" 2> "$T/err"; rc=$?
+check stub_python_allows '[ $rc = 0 ]' "grep -q '缺 python3' '$T/err'"
+
 [ $fail = 0 ] && echo "all $n checks passed"
 exit $fail

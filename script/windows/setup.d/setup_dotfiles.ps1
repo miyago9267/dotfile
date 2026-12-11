@@ -82,7 +82,7 @@ if ($canSymlink -and (Get-Command git -ErrorAction SilentlyContinue)) {
 # -- repo 的 git 設定（對應 setup_dotfiles.sh）--
 # core.hooksPath 指向有版控的 hook 目錄；.git/hooks 有非 sample 的既有 hook 就不覆蓋。
 # pull 用 rebase + autoStash，避免多台機器產生 merge commit。
-if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $DotfileRoot '.git'))) {
+if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $DotfileRoot '.git') -PathType Container)) {
     $hooksDir = (Join-Path $DotfileRoot 'script' 'git-hooks') -replace '\\', '/'
     if (Test-Path $hooksDir) {
         $existingHooks = @(Get-ChildItem (Join-Path $DotfileRoot '.git' 'hooks') -File -ErrorAction SilentlyContinue |
@@ -96,10 +96,17 @@ if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $
             Write-Host "  [GIT]  core.hooksPath -> $hooksDir" -ForegroundColor Green
         }
     }
-    git -C $DotfileRoot config filter.strip-orca.clean 'python3 script/common/strip_orca.py %f'
+    $pythonOk = $false
+    try { & python3 -c pass 2>$null | Out-Null; $pythonOk = $LASTEXITCODE -eq 0 } catch { }
+    if ($pythonOk) {
+        git -C $DotfileRoot config filter.strip-orca.clean 'python3 script/common/strip_orca.py %f'
+        Write-Host '  [OK]   git filter strip-orca' -ForegroundColor DarkGreen
+    } else {
+        Write-Host '  [WARN] python3 無法執行，未設定 strip-orca filter；git hooks 的 Python 檢查也會略過' -ForegroundColor Yellow
+    }
     git -C $DotfileRoot config pull.rebase true
     git -C $DotfileRoot config rebase.autoStash true
-    Write-Host '  [OK]   git filter strip-orca、pull.rebase、rebase.autoStash' -ForegroundColor DarkGreen
+    Write-Host '  [OK]   pull.rebase、rebase.autoStash' -ForegroundColor DarkGreen
 }
 
 if ($canSymlink) {
