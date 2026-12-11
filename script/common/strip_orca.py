@@ -2,7 +2,8 @@
 """git clean filter：從 JSON config 移除 Orca 注入的 hook 與 plugin。
 
 Orca 會直接改寫 symlink 到 dotfile 的 config；本 filter 讓 commit 只保留可攜內容，
-working copy 仍保留 Orca 設定。輸入不是 JSON 時原樣輸出。
+working copy 仍保留 Orca 設定。以位元組讀寫：JSON 以 UTF-8 + LF 輸出，輸入不是 JSON 時
+原樣輸出同樣的位元組（Windows 不受 locale 編碼與 CRLF 影響）。
 
 另外，檔名（git filter 的 %f）是 config/ai/claude/settings.json 時，會處理 Claude Code
 寫回的執行期狀態：
@@ -53,11 +54,11 @@ def clean(value):
 
 
 def main():
-    text = sys.stdin.read()
+    raw = sys.stdin.buffer.read()
     try:
-        data = json.loads(text)
+        data = json.loads(raw)
     except ValueError:
-        sys.stdout.write(text)
+        sys.stdout.buffer.write(raw)
         return
     data = clean(data)
     if len(sys.argv) > 1 and sys.argv[1] == CLAUDE_SETTINGS and isinstance(data, dict):
@@ -65,7 +66,8 @@ def main():
             data["model"] = CLAUDE_MODEL
         for key in CLAUDE_RUNTIME_KEYS:
             data.pop(key, None)
-    sys.stdout.write(json.dumps({} if data is DROP else data, indent=2, ensure_ascii=False) + "\n")
+    out = json.dumps({} if data is DROP else data, indent=2, ensure_ascii=False) + "\n"
+    sys.stdout.buffer.write(out.encode("utf-8"))
 
 
 if __name__ == "__main__":
