@@ -58,8 +58,10 @@ def git(root, *args):
     subprocess.run(["git", "-C", root, *args], check=True, capture_output=True)
 
 
-def run(root, today="2026-12-11", staged=False):
+def run(root, today="2026-12-11", staged=False, rev=None):
     cmd = [sys.executable, "-I", AUDIT, "--root", root, "--today", today] + (["--staged"] if staged else [])
+    if rev:
+        cmd += ["--rev", rev]
     r = subprocess.run(cmd, capture_output=True, text=True)
     return r.returncode, r.stderr
 
@@ -202,6 +204,57 @@ class StagedTest(unittest.TestCase):
         rc, err = run(self.root, staged=True)
         self.assertEqual(rc, 1)
         self.assertIn("不存在的 id", err)
+
+
+class RevTest(unittest.TestCase):
+    def setUp(self):
+        self._t = tempfile.TemporaryDirectory()
+        self.root = self._t.name
+        self.reg = build(self.root)
+        git(self.root, "init", "-q")
+        git(self.root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", "-A")
+        self.commit("base")
+
+    def tearDown(self):
+        self._t.cleanup()
+
+    def commit(self, msg):
+        git(self.root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", msg)
+
+    def test_clean_commit_ok(self):
+        rc, err = run(self.root, rev="HEAD")
+        self.assertEqual(rc, 0, err)
+
+    def test_commit_with_unregistered_bullet_fails(self):
+        with open(os.path.join(self.root, "config/ai/AGENTS.md"), "a", encoding="utf-8") as f:
+            f.write("- 提交裡的新規則\n")
+        git(self.root, "add", "-A")
+        self.commit("bad")
+        rc, err = run(self.root, rev="HEAD")
+        self.assertEqual(rc, 1)
+        self.assertIn("未登記的 bullet", err)
+        rc, err = run(self.root, rev="HEAD~1")
+        self.assertEqual(rc, 0, err)
+
+    def test_worktree_and_index_ignored(self):
+        with open(os.path.join(self.root, "config/ai/AGENTS.md"), "a", encoding="utf-8") as f:
+            f.write("- 只在工作區與 index\n")
+        git(self.root, "add", "-A")
+        rc, err = run(self.root, rev="HEAD")
+        self.assertEqual(rc, 0, err)
+
+    def test_exception_in_commit_scanned(self):
+        write(self.root, "notes.md", f"# {EXC} ZZ-999 reason=x expires=2027-01-01 approver=m\n")
+        git(self.root, "add", "-A")
+        self.commit("exc")
+        rc, err = run(self.root, rev="HEAD")
+        self.assertEqual(rc, 1)
+        self.assertIn("notes.md:1", err)
+        self.assertIn("不存在的 id", err)
+
+    def test_bad_rev_fails(self):
+        rc, err = run(self.root, rev="nope")
+        self.assertNotEqual(rc, 0)
 
 
 if __name__ == "__main__":

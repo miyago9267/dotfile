@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# dotfile 的 pre-push：對每個被推送的 tip 跑 rules_audit.py --rev <sha>。
+#
+# 為什麼需要：pre-commit 稽核的是 hook 執行當下的 index，但 git commit 在 hook 跑完後才
+# 寫 tree；這段時間別的 session 做 git add，檔案會混進提交而沒被稽核（2026-12-11 cc0b385）。
+# 推送前稽核實際要送出的 commit tree，補上這個缺口。只稽核 tip，不逐一檢查中間 commit。
+#
+# stdin 每行：<local ref> <local sha> <remote ref> <remote sha>；刪除 ref（local sha 全 0）放行。
+# 失敗就擋 push：把問題修好後再提交一次（不要用 --no-verify），再推送。
+# 缺 python3 時印提示並放行。相容 bash 3.2（macOS 內建），不使用 bash 4+ 語法。
+set -u
+
+zero=0000000000000000000000000000000000000000
+common="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/common"
+audit="$common/rules_audit.py"
+root=$(git rev-parse --show-toplevel) || exit 0
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "[pre-push] 缺 python3：略過 rules audit，請在有工具的機器補跑。" >&2
+  exit 0
+fi
+[ -f "$audit" ] || exit 0
+
+fail=0
+while read -r lref lsha rref rsha; do
+  [ -z "${lsha:-}" ] && continue
+  case "$lsha" in *[!0]*) ;; *) continue ;; esac   # 全 0 = 刪除 ref
+  # tag object 要解析到 commit；不是 commit（例如指向 tree 的 tag）就略過
+  commit=$(git rev-parse --verify --quiet "$lsha^{commit}") || continue
+  if ! python3 -I "$audit" --rev "$commit" --root "$root"; then
+    fail=1
+    echo "[pre-push] $lref ($commit) 的 rules audit 失敗，push 已擋下。" >&2
+    echo "  修法：依上面的訊息修好後再提交一次（git commit，或 --amend 後重推），不要用 --no-verify；" >&2
+    echo "  手動重跑：python3 -I '$audit' --rev $commit --root '$root'" >&2
+  fi
+done
+[ "$fail" = 1 ] && exit 1
+exit 0

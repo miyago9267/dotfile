@@ -1594,6 +1594,13 @@
    "layer": "block",
    "test": "config/ai/claude/hooks/tests/test_completion_evidence_guard.sh",
    "origin": "最後一次改檔之後沒跑驗證就結束回合（只看 transcript 結構）"
+  },
+  {
+   "id": "HK-033",
+   "path": "config/ai/claude/hooks/bash-write-tracker.py",
+   "layer": "structure",
+   "test": null,
+   "origin": "只是記錄器：比對 Bash 前後 git 工作區，供 completion-evidence-guard 認定 Bash 改檔，由 test_bash_write_tracker.sh 與 completion-evidence-guard 的測試覆蓋"
   }
  ]
 }

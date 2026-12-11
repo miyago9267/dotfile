@@ -32,6 +32,13 @@
 5. 停止清單改 `deny`（2026-12-11 Miyago 決定，取代 2026-09-24 的全面 ask）：force push、刪遠端 branch/tag、production 部署改 `deny`；其他 destructive 動作維持 `ask`。`SRE_GUARD_BYPASS` 對 production 部署不再生效，也不開 CI 例外（2026-12-11：以當天決定為準；repo 內沒有流程依賴它）。
 6. `DOTFILE_SKIP_TESTS` 改成必填理由（`DOTFILE_SKIP_TESTS="<理由>"`），寫入 `.ai/skip-log`。
 
+### Phase 3：補缺口（2026-12-11）
+
+7. Bash 改檔：`bash-write-tracker.py` 比對每次 Bash 前後的 git 工作區內容雜湊，不解析指令字串；同一時間窗內其他 agent 寫過的路徑不歸給這次 Bash。限制：只看 Bash 當下 cwd 所在的 repo。
+8. 假驗證（`echo pytest`）不補：字面比對無法確認測試真的執行，換一支假腳本就能繞過。
+9. skip-log 理由的所有控制字元換成空白。
+10. 提交競態：pre-push 以 `rules_audit.py --rev <sha>` 稽核被推送的 commit；post-commit 比對 pre-commit 記下的 tree，不一致時警告。
+
 ## 驗收
 
 - Phase 1：在乾淨工作區跑 `rules_audit.py` 通過；故意加一條未登記 bullet、刪掉某 block hook 的測試、放一個過期破例，各自讓它失敗。`mutation_gate.sh` 對現有每個 block hook 都回報「空殼時測試變紅」。

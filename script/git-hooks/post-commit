@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# dotfile 的 post-commit：與 pre-commit 記下的 index tree 比對，不一致就警告（只警告，不改提交）。
+# 成因：pre-commit 結束到 git 寫 tree 之間，別的 session 做了 git add，檔案混進提交而沒被稽核。
+# pre-push 會再稽核實際推送的 tip，這裡讓你更早發現。相容 bash 3.2。
+set -u
+gitdir=$(git rev-parse --absolute-git-dir 2>/dev/null) || exit 0
+marker="$gitdir/dotfile-precommit-tree"
+[ -f "$marker" ] || exit 0
+seen=$(cat "$marker"); rm -f "$marker"
+actual=$(git rev-parse --verify --quiet 'HEAD^{tree}') || exit 0
+[ -n "$seen" ] && [ "$seen" != "$actual" ] || exit 0
+echo "[post-commit] 警告：提交的 tree 與 pre-commit 稽核時的 index 不同（期間有別的 session 動過 index）。" >&2
+echo "  混進或消失的檔案（稽核時 -> 實際提交）：" >&2
+git diff-tree -r --name-status "$seen" "$actual" 2>/dev/null | head -20 | sed 's/^/    /' >&2
+echo "  不會自動還原。檢查 git show --stat HEAD；push 前 pre-push 會再稽核這個 commit。" >&2
+exit 0

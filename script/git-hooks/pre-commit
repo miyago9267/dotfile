@@ -33,10 +33,23 @@ fi
 root=$(git rev-parse --show-toplevel) || exit 0
 cd "$root" || exit 0
 
+# 競態偵測：離開時記下 hook 看到的 index tree，post-commit 與實際提交的 tree 比對
+# （hook 結束到 git 寫 tree 之間，別的 session 的 git add 會混進提交而沒被稽核）。只警告。
+tree_idx=${GIT_INDEX_FILE:-}
+tree_marker="$(git rev-parse --absolute-git-dir 2>/dev/null)/dotfile-precommit-tree"
+record_tree() {
+  if [ -n "$tree_idx" ]; then
+    GIT_INDEX_FILE=$tree_idx git write-tree > "$tree_marker" 2>/dev/null || rm -f "$tree_marker"
+  else
+    git write-tree > "$tree_marker" 2>/dev/null || rm -f "$tree_marker"
+  fi
+}
+trap record_tree EXIT
+
 if [ -n "${DOTFILE_SKIP_TESTS:-}" ]; then
   mkdir -p .ai 2>/dev/null
   head_sha=$(git rev-parse --short HEAD 2>/dev/null || echo none)
-  reason=$(printf '%s' "$DOTFILE_SKIP_TESTS" | tr '\n' ' ')
+  reason=$(printf '%s' "$DOTFILE_SKIP_TESTS" | tr '\000-\037\177' ' ')
   printf '%s HEAD=%s %s\n' "$(date +%Y-%m-%d)" "$head_sha" "$reason" >> .ai/skip-log
   echo "[pre-commit] DOTFILE_SKIP_TESTS：略過回歸測試（理由已記入 .ai/skip-log），記得事後手動重跑。" >&2
   exit 0

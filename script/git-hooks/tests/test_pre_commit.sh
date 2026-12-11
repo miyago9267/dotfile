@@ -80,6 +80,12 @@ check skip_env_one_blocks '[ $rc = 1 ]' "[ ! -s '$MARK' ]" "grep -q '沒有理�
 check skip_env_reason '[ $rc = 0 ]' "[ ! -s '$MARK' ]" "[ \"\$(wc -l < '$T/err' | tr -d ' ')\" = 1 ]" \
   "grep -q DOTFILE_SKIP_TESTS '$T/err'" "grep -q 'HEAD=none hook 測試壞了 先 commit' '$R/.ai/skip-log'" \
   "grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2} HEAD=' '$R/.ai/skip-log'"
+/bin/rm -rf "$R/.ai"
+# 4a. 理由裡的控制字元（\r、\t、ESC、DEL）全換成空白，log 只有一行且不含控制字元
+: > "$MARK"
+(cd "$R" && DOTFILE_SKIP_TESTS=$'a\rb\tc\033[31mred\033[0m\x7fd\ne' bash "$HOOK") > "$T/out" 2> "$T/err"; rc=$?
+check skip_reason_control_chars '[ $rc = 0 ]' "[ \"\$(wc -l < '$R/.ai/skip-log' | tr -d ' ')\" = 1 ]" \
+  "! grep -q '[[:cntrl:]]' '$R/.ai/skip-log'" "grep -q 'a b c \[31mred \[0m d e\$' '$R/.ai/skip-log'"
 reset
 /bin/rm -rf "$R/.ai"
 
@@ -154,6 +160,19 @@ check commit_blocked '[ $rc != 0 ]' "[ \"\$(git -C '$R' log --oneline | wc -l | 
 : > "$MARK"
 FAKE_RC=1 DOTFILE_SKIP_TESTS="測試用理由" git -C "$R" commit -qm skipped > "$T/out" 2> "$T/err"; rc=$?
 check commit_skip '[ $rc = 0 ]' "[ \"\$(git -C '$R' log --oneline | wc -l | tr -d ' ')\" = 3 ]"
+
+# 8. 競態：hook 結束後、git 寫 tree 前有人 git add，post-commit 要警告（不改提交）
+mkdir -p "$T/race"
+printf '#!/bin/bash\nbash "%s" "$@"; rc=$?\ngit add race.txt 2>/dev/null\nexit $rc\n' "$HOOK" > "$T/race/pre-commit"
+cp "$(dirname "$HOOK")/post-commit" "$T/race/post-commit"; chmod +x "$T/race/pre-commit" "$T/race/post-commit"
+git -C "$R" config core.hooksPath "$T/race"
+echo late > "$R/race.txt"; stage mine.txt
+git -C "$R" commit -qm racing > "$T/out" 2> "$T/err"; rc=$?
+check race_warns '[ $rc = 0 ]' "grep -q '警告' '$T/err'" "grep -q 'race.txt' '$T/err'" \
+  "git -C '$R' show --stat --format= HEAD | grep -q race.txt"
+echo none > "$R/quiet.txt"; git -C "$R" add quiet.txt
+git -C "$R" commit -qm calm > "$T/out" 2> "$T/err"; rc=$?
+check no_race_silent '[ $rc = 0 ]' "! grep -q '警告' '$T/err'"
 
 [ $fail = 0 ] && echo "all $n checks passed"
 exit $fail

@@ -7,12 +7,16 @@
 背景 Agent 真正改完檔是在 task-notification（以 user 訊息進 transcript、開啟新回合）抵達時，
 所以 status 為 completed 且描述帶 shoal lane 前綴（[fast: / [complex: / [rigorous:）的 notification 也算改檔事件。
 驗證事件：Bash 指令符合 VERIFY_CMD，或 Agent 為 shoal:verifier / shoal:watcher。
+Bash 改檔不解析指令：bash-write-tracker.py 比對 Bash 前後的 git 工作區，把有變的路徑記進
+<state>/<session_id>/writes.jsonl，tool_use_id 對得上的 Bash 呼叫算改檔事件（路徑全是 .md/.txt 不算；
+該 Bash 本身符合 VERIFY_CMD 時以驗證優先）。
 最後一次改檔晚於最後一次驗證（或沒有驗證）→ exit 2。只改 .md / .txt 的回合放行。
 re-entry、解析失敗、沒有 transcript 一律放行（fail open）。
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 
@@ -77,8 +81,38 @@ def load_turn(path: str) -> list[dict]:
     return turn
 
 
-def classify(turn: list[dict]) -> tuple[int, int, list[str], bool]:
+def load_bash_writes(session: str) -> dict[str, list[str]]:
+    """讀 tracker 的 writes.jsonl → {tool_use_id: 非文件路徑}；讀不到回空。
+    其他 agent 的 Bash 時間窗與這次重疊時，兩邊都有的路徑不算這次的（並行誤判）。"""
+    base = os.environ.get("BASH_WRITE_STATE") or os.path.expanduser("~/.claude/state/bash-write")
+    rows: list[dict] = []
+    try:
+        with open(os.path.join(base, session, "writes.jsonl"), encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                    row["paths"], row["tool_use_id"]
+                    rows.append(row)
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except OSError:
+        pass
+    out: dict[str, list[str]] = {}
+    for row in rows:
+        mine = row.get("agent")
+        theirs: set[str] = set()
+        for o in rows:
+            if o.get("agent") != mine and o.get("repo") == row.get("repo") and o.get("t0", 0) <= row.get("t1", 0) and row.get("t0", 0) <= o.get("t1", 0):
+                theirs.update(o["paths"])
+        code = [p for p in row["paths"] if not p.lower().endswith(DOC_SUFFIXES) and p not in theirs]
+        if code:
+            out[row["tool_use_id"]] = code
+    return out
+
+
+def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None) -> tuple[int, int, list[str], bool]:
     """回傳 (最後改檔序號, 最後驗證序號, 改過的非文件目標, 是否有可寫入 Agent)。序號 -1 = 沒有。"""
+    bash_writes = bash_writes or {}
     last_edit = last_verify = -1
     targets: list[str] = []
     seq = 0
@@ -109,8 +143,12 @@ def classify(turn: list[dict]) -> tuple[int, int, list[str], bool]:
                     targets.append(f"Agent({sub})")
                 elif sub in VERIFIER_AGENTS:
                     last_verify = seq
-            elif name == "Bash" and VERIFY_CMD.search(str(inp.get("command") or "")):
-                last_verify = seq
+            elif name == "Bash":
+                if VERIFY_CMD.search(str(inp.get("command") or "")):
+                    last_verify = seq
+                elif b.get("id") in bash_writes:
+                    last_edit = seq
+                    targets.append("Bash 改了 " + "、".join(bash_writes[b["id"]][:3]))
     return last_edit, last_verify, targets, bool(targets)
 
 
@@ -124,7 +162,8 @@ def main() -> None:
             return
         if BLOCKED.match(payload.get("last_assistant_message") or ""):
             return
-        last_edit, last_verify, targets, _ = classify(load_turn(path))
+        session = payload.get("session_id") or os.path.splitext(os.path.basename(path))[0]
+        last_edit, last_verify, targets, _ = classify(load_turn(path), load_bash_writes(str(session)))
     except Exception:
         return
     if last_edit < 0 or last_verify > last_edit:

@@ -9,9 +9,10 @@
   5. 常駐文字總位元組數不得超過 text_budget_bytes（只降不升的棘輪）。
 
 text_sha：bullet 文字（不含開頭的 "- "，含續行），合併連續空白並去頭尾後 sha256 的前 12 碼。
-用法：python3 -I rules_audit.py [--root DIR] [--staged]；有錯誤時每行一項（含修法）並 exit 1。
+用法：python3 -I rules_audit.py [--root DIR] [--staged | --rev COMMIT]；有錯誤時每行一項（含修法）並 exit 1。
 --staged：所有輸入（常駐文字、registry、settings、pre-bash、enforcer / test 存在性、rule-exception 掃描）
 都以 git index 為準，不看工作區（pre-commit 用，避免別的 session 未提交的修改擋下無關提交）。
+--rev：同 --staged，但全部從指定 commit 的 tree 讀（pre-push 用；補 pre-commit 稽核 index 與實際寫入 tree 之間的競態）。
 """
 import argparse
 import datetime
@@ -94,26 +95,38 @@ class Worktree:
 
 
 class Index:
-    """從 git index 讀內容；檔案不在 index 就當不存在。"""
+    """從 git index（或 rev 指定的 commit tree）讀內容；檔案不在其中就當不存在。"""
 
-    def __init__(self, root):
+    def __init__(self, root, rev=None):
         self.root = root
-        r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True)
+        if rev:
+            r = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "--quiet", rev + "^{commit}"],
+                               capture_output=True, check=True)
+            rev = r.stdout.decode().strip()
+            cmd = ["git", "-C", root, "ls-tree", "-r", "-z", "--name-only", rev]
+        else:
+            cmd = ["git", "-C", root, "ls-files", "-z"]
+        self.rev = rev
+        r = subprocess.run(cmd, capture_output=True, check=True)
         self.files = {p for p in r.stdout.decode("utf-8", "replace").split("\0") if p}
 
     def read(self, rel):
         if rel not in self.files:
             return None
-        r = subprocess.run(["git", "-C", self.root, "show", ":" + rel], capture_output=True)
+        r = subprocess.run(["git", "-C", self.root, "show", (self.rev or "") + ":" + rel], capture_output=True)
         return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
 
     def isfile(self, rel):
         return rel in self.files
 
     def exception_candidates(self):
-        r = subprocess.run(["git", "-C", self.root, "grep", "--cached", "-z", "-l", "-I", "-F", "rule-exception:"],
-                           capture_output=True)
-        return sorted(p for p in r.stdout.decode("utf-8", "replace").split("\0") if p)
+        if self.rev:
+            cmd = ["git", "-C", self.root, "grep", "-z", "-l", "-I", "-F", "rule-exception:", self.rev]
+        else:
+            cmd = ["git", "-C", self.root, "grep", "--cached", "-z", "-l", "-I", "-F", "rule-exception:"]
+        r = subprocess.run(cmd, capture_output=True)
+        pre = self.rev + ":" if self.rev else ""
+        return sorted(p[len(pre):] for p in r.stdout.decode("utf-8", "replace").split("\0") if p)
 
 
 def list_files(root):
@@ -152,9 +165,10 @@ def settings_hook_basenames(settings_text):
     return names
 
 
-def audit(root, today, staged=False):
+def audit(root, today, staged=False, rev=None):
     errs = []
-    src = Index(root) if staged else Worktree(root)
+    staged = staged or bool(rev)
+    src = Index(root, rev) if staged else Worktree(root)
     read = src.read
     reg_text = read(REGISTRY)
     if reg_text is None:
@@ -287,10 +301,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", default=os.path.abspath(os.path.join(here, "..", "..")))
     ap.add_argument("--staged", action="store_true", help="全部從 git index 讀，不看工作區")
+    ap.add_argument("--rev", help="全部從該 commit 的 tree 讀（pre-push 稽核被推送的 tip；語意同 --staged）")
     ap.add_argument("--today", help="測試用：覆寫今天日期 YYYY-MM-DD")
     a = ap.parse_args()
     today = datetime.date.fromisoformat(a.today) if a.today else datetime.date.today()
-    errs = audit(a.root, today, a.staged)
+    try:
+        errs = audit(a.root, today, a.staged, a.rev)
+    except subprocess.CalledProcessError:
+        print(f"[rules-audit] 無法讀取 {a.rev or 'index'}（不是有效的 commit？）。", file=sys.stderr)
+        return 2
     for e in errs:
         print(f"[rules-audit] {e}", file=sys.stderr)
     if errs:
