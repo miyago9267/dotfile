@@ -8,28 +8,70 @@ post：重算後找出內容有變的路徑，附加一行 {tool_use_id, repo, p
 edit（PostToolUse Edit 類）：把 {agent, path, t} 記進 edits.jsonl。並行時 post 會扣掉同一時間窗內
 其他 agent（agent_id 不同，沒有 agent_id 視為 main）用 Edit 類工具改的路徑，避免算到這次 Bash 頭上；
 其他 agent 的 Bash 時間窗重疊則由 guard 讀取時扣除。
+驗證收據：pre 時若指令符合 completion-evidence-guard 的 VERIFY_CMD（同一份 regex，用 importlib 載入），
+用暫存 index（複製真 index、`git add -A`、`git write-tree`）算出工作區 tree 存進 pre 檔（verify_tree、
+receipt、command）；post（只在指令成功時觸發）讀到後附加 {tree, t, cmd} 到收據檔，路徑由
+push-receipt-guard.py 的 receipt_file 決定（RECEIPT_STATE 可覆寫），push-receipt-guard 讀它放行推送。
+算 tree 失敗不影響原本的 snapshot 記錄。
 state 預設 ~/.claude/state/bash-write，可用 BASH_WRITE_STATE 覆寫。
 非 git、解析失敗、git 逾時一律靜默 exit 0，不擋 Bash，也不輸出 permissionDecision。
 """
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 GIT_TIMEOUT = 2
+VERIFY_GIT_TIMEOUT = 8
 GRACE = 1.0  # post 記錄時間比 Bash 結束晚一點，窗尾放寬
 CLEAN = "clean"
 DELETED = "deleted"
 
 
-def git(cwd: str, *args: str) -> bytes:
+def git(cwd: str, *args: str, timeout: float = GIT_TIMEOUT, env: dict | None = None) -> bytes:
     return subprocess.run(
-        ["git", "-C", cwd, *args], capture_output=True, timeout=GIT_TIMEOUT, check=True
+        ["git", "-C", cwd, *args], capture_output=True, timeout=timeout, check=True, env=env
     ).stdout
+
+
+def load_sibling(filename: str):
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location(filename.replace("-", "_").removesuffix(".py"), os.path.join(here, filename))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def verify_receipt_info(root: str, command: str) -> dict:
+    """驗證類指令：回傳 {verify_tree, receipt, command}；不是驗證指令或任何失敗回傳空 dict。"""
+    try:
+        if not load_sibling("completion-evidence-guard.py").VERIFY_CMD.search(command):
+            return {}
+        receipt = load_sibling("push-receipt-guard.py").receipt_file(root)
+        src = os.path.join(root, git(root, "rev-parse", "--git-path", "index").decode().strip())
+        fd, tmp = tempfile.mkstemp(prefix="receipt-index-")
+        os.close(fd)
+        try:
+            if os.path.exists(src):
+                with open(src, "rb") as a, open(tmp, "wb") as b:
+                    b.write(a.read())
+            else:
+                os.remove(tmp)
+            env = {**os.environ, "GIT_INDEX_FILE": tmp}
+            git(root, "add", "-A", timeout=VERIFY_GIT_TIMEOUT, env=env)
+            tree = git(root, "write-tree", timeout=VERIFY_GIT_TIMEOUT, env=env).decode().strip()
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        return {"verify_tree": tree, "receipt": receipt, "command": command}
+    except Exception:
+        return {}
 
 
 def snapshot(cwd: str) -> tuple[str, dict[str, str]]:
@@ -98,11 +140,19 @@ def main() -> None:
     if mode == "pre":
         os.makedirs(base, exist_ok=True)
         with open(pre_file, "w", encoding="utf-8") as fh:
-            json.dump({"repo": root, "state": now, "t0": time.time()}, fh)
+            json.dump({"repo": root, "state": now, "t0": time.time(),
+                       **verify_receipt_info(root, str((payload.get("tool_input") or {}).get("command") or ""))}, fh)
         return
     with open(pre_file, encoding="utf-8") as fh:
         before = json.load(fh)
     os.remove(pre_file)
+    if before.get("verify_tree") and before.get("receipt"):
+        try:
+            os.makedirs(os.path.dirname(before["receipt"]), exist_ok=True)
+            with open(before["receipt"], "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"tree": before["verify_tree"], "t": time.time(), "cmd": before.get("command", "")}, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
     if before.get("repo") != root:
         return
     old = before["state"]

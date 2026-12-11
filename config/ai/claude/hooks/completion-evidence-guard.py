@@ -30,7 +30,8 @@ VERIFY_CMD = re.compile(
     r"(npm|pnpm|yarn)\s+(run\s+)?(test|lint|typecheck|build|check)|npx\s+(tsc|vitest|jest|eslint)|"
     r"tsc|vitest|jest|eslint|ruff|mypy|pyright|flake8|shellcheck|shfmt|cargo\s+(test|check|clippy|build)|make\s+(test|check|lint|build)|"
     r"python3?\s+-m\s+(pytest|unittest|py_compile)|bash\s+-n|zsh\s+-n|jq\s+-e|"
-    r"(bash|sh|zsh)\s+\S*tests?/\S*|\S*run-all\.sh|\S*rules_audit\.py|\S*mutation_gate\.sh|\S*check\.sh"
+    r"(bash|sh|zsh)\s+\S*tests?/\S*|\S*run-all\.sh|\S*rules_audit\.py|\S*mutation_gate\.sh|\S*check\.sh|"
+    r"(terraform|tofu)\s+(validate|plan)|yamllint|helm\s+(lint|template)|actionlint|hadolint|kubectl\b[^;&|]*--dry-run\S*"
     r")(\s|$|;|&|\|)"
 )
 NOTIFY_STATUS = re.compile(r"<status>\s*completed\s*</status>")

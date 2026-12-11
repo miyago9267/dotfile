@@ -91,7 +91,12 @@
           {
             "type": "command",
             "command": "python3 ~/dotfile/config/ai/claude/hooks/bash-write-tracker.py pre",
-            "timeout": 5
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 ~/dotfile/config/ai/claude/hooks/push-receipt-guard.py",
+            "timeout": 10
           }
         ]
       },

@@ -87,4 +87,45 @@ run max_lowered_range_still_ok none "$T/eleven.txt" '{"limit":5}' 10
 run max_lowered_image_still_ok none "$T/big.png" '{}' 10
 reason max_reason_shows_override "$T/eleven.txt" '{}' 10 '有 11 行（門檻 10）'
 
+# --- 大圖縮圖（需要 macOS sips 與 python3；缺一就 skip）---
+imgrun() { # file_path [env 覆寫...]：快取固定指向 $T/cache
+  jq -n --arg f "$1" '{tool_input:{file_path:$f}}' | env READ_IMAGE_CACHE="$T/cache" "${@:2}" bash "$HOOK" 2>/dev/null
+}
+# 5. 沒有 sips（PATH 只含 jq、cat）→ 無輸出、exit 0
+shim="$T/shim"; mkdir "$shim"; ln -s "$(command -v jq)" "$shim/jq"; ln -s "$(command -v cat)" "$shim/cat"
+n=$((n + 1))
+out=$(jq -n --arg f "$T/big.txt" '{tool_input:{file_path:$f}}' | env PATH="$shim" "$(command -v bash)" "$HOOK" 2>/dev/null); rc=$?
+{ [ -z "$out" ] && [ $rc = 0 ]; } || { echo "FAIL no_sips_image_silent rc=$rc out=$out"; fail=1; }
+if command -v sips >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+  mkpng() { # w h path：標準庫產生單色 PNG
+    python3 -I -c 'import zlib,struct,sys
+w,h,p=int(sys.argv[1]),int(sys.argv[2]),sys.argv[3]
+row=b"\x00"+bytes([128,64,32])*w
+def ch(t,d): return struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(t+d)&0xffffffff)
+open(p,"wb").write(b"\x89PNG\r\n\x1a\n"+ch(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+ch(b"IDAT",zlib.compress(row*h))+ch(b"IEND",b""))' "$1" "$2" "$3"
+  }
+  longedge() { sips -g pixelWidth -g pixelHeight "$1" 2>/dev/null | awk '/pixelWidth/{w=$2} /pixelHeight/{h=$2} END{print (w>h?w:h)}'; }
+  mkpng 3200 2000 "$T/huge.png"; cp "$T/huge.png" "$T/huge.ref"
+  # 1. 大圖 → updatedInput 指向快取，長邊 1568，原檔不變
+  n=$((n + 1))
+  out=$(imgrun "$T/huge.png"); p=$(printf '%s' "$out" | jq -r '.hookSpecificOutput.updatedInput.file_path // empty')
+  case "$p" in "$T/cache"/*) ;; *) echo "FAIL image_cache_path out=$out"; fail=1 ;; esac
+  [ "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision')" = allow ] || { echo "FAIL image_allow out=$out"; fail=1; }
+  [ -n "$p" ] && [ "$(longedge "$p")" = 1568 ] || { echo "FAIL image_cache_long_edge p=$p"; fail=1; }
+  cmp -s "$T/huge.png" "$T/huge.ref" || { echo "FAIL image_original_changed"; fail=1; }
+  # 2. 第二次呼叫重用同一快取檔
+  n=$((n + 1))
+  out2=$(imgrun "$T/huge.png"); p2=$(printf '%s' "$out2" | jq -r '.hookSpecificOutput.updatedInput.file_path // empty')
+  [ "$p2" = "$p" ] && [ "$(find "$T/cache" -type f | wc -l | tr -d ' ')" = 1 ] || { echo "FAIL image_cache_reuse p=$p p2=$p2"; fail=1; }
+  # 3. 800×600 → 無輸出
+  mkpng 800 600 "$T/small.png"
+  n=$((n + 1))
+  out=$(imgrun "$T/small.png"); [ -z "$out" ] || { echo "FAIL image_small_none out=$out"; fail=1; }
+  # 4. READ_IMAGE_MAX=0 → 無輸出
+  n=$((n + 1))
+  out=$(imgrun "$T/huge.png" READ_IMAGE_MAX=0); [ -z "$out" ] || { echo "FAIL image_max_zero_none out=$out"; fail=1; }
+else
+  echo "SKIP 大圖縮圖案例（需要 sips 與 python3）"
+fi
+
 [ $fail = 0 ] && echo "all passed ($n cases)"; exit $fail

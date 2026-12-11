@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# push-receipt-guard.py + bash-write-tracker.py（驗證收據）的回歸測試。
+# 只用 mktemp 假 repo 與本機 bare remote；RECEIPT_STATE、BASH_WRITE_STATE 指到暫存目錄；guard 只被餵 payload，不實際推送。
+set -u
+HD="$(cd "$(dirname "$0")/.." && pwd)"
+TRK="$HD/bash-write-tracker.py"; GRD="$HD/push-receipt-guard.py"
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+export BASH_WRITE_STATE="$T/state" RECEIPT_STATE="$T/receipts"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+fail=0
+n=0
+ck() { [ "$2" = 0 ] || { echo "FAIL $1"; fail=1; }; }
+
+newrepo() { # 名稱 → R=假 repo，baseline 已推到本機 bare remote
+  R="$T/$1"; mkdir -p "$R" "$T/$1.git" && git init -q --bare "$T/$1.git" && cd "$R" || exit 1
+  git init -q -b main . && git remote add origin "$T/$1.git"
+  printf 'echo a\n' > a.sh; printf 'echo o\n' > other.sh; mkdir -p tests; printf 'true\n' > tests/t.sh
+  git add a.sh other.sh tests/t.sh && git commit -qm base && git push -q origin main
+}
+trk() { # mode id cwd command
+  python3 -c 'import json,sys; print(json.dumps({"session_id":"S","tool_use_id":sys.argv[1],"cwd":sys.argv[2],"tool_input":{"command":sys.argv[3]}}))' "$2" "$3" "$4" | python3 "$TRK" "$1"
+}
+verify() { n=$((n+1)); trk pre "v$n" "$1" "bash tests/t.sh"; trk post "v$n" "$1" "bash tests/t.sh"; }
+guard() { # cwd command → stdout
+  python3 -c 'import json,sys; print(json.dumps({"session_id":"S","cwd":sys.argv[1],"tool_input":{"command":sys.argv[2]}}))' "$1" "$2" | python3 "$GRD"
+}
+denied() { guard "$1" "$2" | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)["hookSpecificOutput"]["permissionDecision"]=="deny" else 1)' 2>/dev/null; }
+quiet() { [ -z "$(guard "$1" "$2")" ]; }
+commit() { git add "$@" && git commit -qm c; }
+
+# 1 沒收據、提交 .sh → deny
+newrepo r1; echo b >> a.sh; commit a.sh
+denied "$R" "git push"; ck no_receipt_deny $?
+# 2 驗證後提交 → 放行（pre 時內容已含未提交的修改）
+newrepo r2; echo b >> a.sh; verify "$R"; commit a.sh
+quiet "$R" "git push origin main"; ck verified_allow $?
+# 3 驗證後又改 a.sh 再提交 → deny
+newrepo r3; echo b >> a.sh; verify "$R"; echo c >> a.sh; commit a.sh
+denied "$R" "git push"; ck changed_after_verify_deny $?
+# 4 只有 .md → 放行
+newrepo r4; echo d > n.md; commit n.md
+quiet "$R" "git push"; ck md_only_allow $?
+# 5 沒有要推的提交 → 放行
+newrepo r5
+quiet "$R" "git push"; ck nothing_to_push_allow $?
+# 6 收據來自另一個 repo（內容相同）→ deny
+newrepo r6a; echo b >> a.sh; verify "$R"
+newrepo r6b; echo b >> a.sh; commit a.sh
+denied "$R" "git push"; ck other_repo_receipt_deny $?
+# 7 驗證時工作區有別的未提交改動，只提交 a.sh → 放行
+newrepo r7; echo b >> a.sh; echo x >> other.sh; verify "$R"; commit a.sh
+quiet "$R" "git push"; ck dirty_unrelated_allow $?
+# 8 commit && push 同一個指令 → deny（即使已驗證）
+newrepo r8; echo b >> a.sh; verify "$R"
+denied "$R" "git add a.sh && git commit -m x && git push"; ck commit_and_push_deny $?
+# 9 只有 pre 沒有 post（驗證失敗）→ deny
+newrepo r9; echo b >> a.sh; trk pre f1 "$R" "bash tests/t.sh"; commit a.sh
+denied "$R" "git push"; ck failed_verify_deny $?
+# 10 從別的 cwd 找到正確 repo
+newrepo r10; echo b >> a.sh; verify "$R"; commit a.sh   # r10：有收據
+newrepo r10b; echo b >> a.sh; commit a.sh                # r10b：沒收據
+OUT="$T/outside"; mkdir -p "$OUT"
+quiet "$OUT" "git -C $T/r10 push"; ck dashC_allow $?
+denied "$OUT" "git -C $T/r10b push"; ck dashC_deny $?
+quiet "$OUT" "cd $T/r10 && git push"; ck cd_allow $?
+denied "$OUT" "cd $T/r10b && git push origin main"; ck cd_deny $?
+quiet "$T/r10b" "git -C ../r10 push"; ck dashC_relative_allow $?
+# 11 gh pr create 同規則
+denied "$T/r10b" "gh pr create --fill"; ck pr_deny $?
+quiet "$T/r10" "gh pr create --fill"; ck pr_allow $?
+# 12 非 push 指令、非 git 目錄 → 無輸出
+quiet "$T/r10b" "git status && ls"; ck non_push_quiet $?
+quiet "$OUT" "git push"; ck non_git_quiet $?
+# 13 infra 類驗證指令也能產生收據
+newrepo r13; echo b >> a.sh; trk pre i1 "$R" "terraform validate"; trk post i1 "$R" "terraform validate"; commit a.sh
+quiet "$R" "git push"; ck infra_verify_allow $?
+
+[ $fail = 0 ] && echo "all passed"; exit $fail

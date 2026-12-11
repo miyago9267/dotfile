@@ -1239,9 +1239,9 @@
    "file": "config/ai/personal-model/PROFILE.md",
    "text_sha": "9a5121fdadbc",
    "layer": "judgment",
-   "enforcer": null,
-   "test": null,
-   "origin": "改完驗證過卻停下來問提交推送；release 先問（force push 與刪遠端分支/tag 已由 destructive-guard 硬擋，文字已刪）"
+   "enforcer": "config/ai/claude/hooks/push-receipt-guard.py",
+   "test": "config/ai/claude/hooks/tests/test_push_receipt_guard.sh",
+   "origin": "改完驗證過卻停下來問提交推送；release 先問（force push 與刪遠端分支/tag 已由 destructive-guard 硬擋，文字已刪）；推送前的驗證由 push-receipt-guard 硬擋"
   },
   {
    "id": "PF-036",
@@ -1600,7 +1600,14 @@
    "path": "config/ai/claude/hooks/bash-write-tracker.py",
    "layer": "structure",
    "test": null,
-   "origin": "只是記錄器：比對 Bash 前後 git 工作區，供 completion-evidence-guard 認定 Bash 改檔，由 test_bash_write_tracker.sh 與 completion-evidence-guard 的測試覆蓋"
+   "origin": "只是記錄器：比對 Bash 前後 git 工作區，供 completion-evidence-guard 認定 Bash 改檔，也負責記錄驗證收據供 push-receipt-guard 使用，由 test_bash_write_tracker.sh、test_push_receipt_guard.sh 與 completion-evidence-guard 的測試覆蓋"
+  },
+  {
+   "id": "HK-034",
+   "path": "config/ai/claude/hooks/push-receipt-guard.py",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_push_receipt_guard.sh",
+   "origin": "推送或開 PR 的內容沒有在同樣內容上成功驗證過"
   }
  ]
 }
