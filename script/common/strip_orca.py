@@ -45,7 +45,8 @@ def clean(value):
         for key, item in value.items():
             item = clean(item)
             if item is DROP:
-                if key == "hooks":
+                # matcher 的 hooks 清單清空就丟整個 matcher；頂層 hooks 事件表清空只移除這個 key
+                if key == "hooks" and isinstance(value[key], list):
                     return DROP
                 continue
             out[key] = item

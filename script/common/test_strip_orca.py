@@ -48,6 +48,18 @@ class StripOrcaTest(unittest.TestCase):
             {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo ok"}]}]}, "keep": 1},
         )
 
+    def test_all_orca_hooks_keeps_rest(self):
+        src = {
+            "hooks": {
+                "Stop": [{"hooks": [{"type": "command", "command": "bash ~/.orca/x.sh"}]}],
+                "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "bash ~/.orca/y.sh"}]}],
+            },
+            "keep": 1,
+        }
+        r = run(json.dumps(src).encode("utf-8"))
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(json.loads(r.stdout), {"keep": 1})
+
     def test_claude_settings_model(self):
         r = run(b'{"model": "sonnet", "autoMode": true, "x": 1}', CLAUDE_SETTINGS)
         self.assertEqual(r.returncode, 0)
