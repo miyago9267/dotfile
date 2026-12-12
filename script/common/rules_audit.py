@@ -297,6 +297,9 @@ def audit(root, today, staged=False, rev=None):
 
 
 def main():
+    # Windows 管線預設用 ANSI code page（如 cp950），git hook 擷取的訊息會變亂碼；固定輸出 UTF-8
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", default=os.path.abspath(os.path.join(here, "..", "..")))
