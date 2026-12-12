@@ -62,7 +62,7 @@ def run(root, today="2026-12-11", staged=False, rev=None):
     cmd = [sys.executable, "-I", AUDIT, "--root", root, "--today", today] + (["--staged"] if staged else [])
     if rev:
         cmd += ["--rev", rev]
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
     return r.returncode, r.stderr
 
 
@@ -255,6 +255,15 @@ class RevTest(unittest.TestCase):
     def test_bad_rev_fails(self):
         rc, err = run(self.root, rev="nope")
         self.assertNotEqual(rc, 0)
+
+
+class OutputEncodingTest(unittest.TestCase):
+    def test_stderr_is_utf8_when_locale_is_not(self):
+        # Windows 管線預設用 ANSI code page（cp950 等），hook 擷取到的訊息會變亂碼
+        with tempfile.TemporaryDirectory() as root:
+            env = {**os.environ, "PYTHONIOENCODING": "cp950"}
+            r = subprocess.run([sys.executable, AUDIT, "--root", root], capture_output=True, env=env)
+        self.assertIn("找不到".encode("utf-8"), r.stderr)
 
 
 if __name__ == "__main__":

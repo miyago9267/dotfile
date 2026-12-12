@@ -126,9 +126,10 @@ check good_json_passes '[ $rc = 0 ]' "[ ! -s '$MARK' ]"
 reset
 
 # 6. 缺 jq 時放行並提示（PATH 只含 git 與基本工具，不含 jq）
+# 用 wrapper 而非 symlink：Git Bash 的 ln 會複製 exe，離開原目錄就載不到 DLL
 mkdir -p "$T/nojq"
 for b in git bash cat sed tail head tr sort wc dirname mkdir; do
-  p=$(command -v "$b") && ln -sf "$p" "$T/nojq/$b"
+  p=$(command -v "$b") && printf '#!/bin/sh\nexec "%s" "$@"\n' "$p" > "$T/nojq/$b" && chmod +x "$T/nojq/$b"
 done
 stage config/ai/claude/settings.json '{ not json'
 : > "$MARK"; (cd "$R" && PATH="$T/nojq" /bin/bash "$HOOK") > "$T/out" 2> "$T/err"; rc=$?
@@ -145,9 +146,11 @@ reset
 
 # 6b. 寫死的機器路徑：staged 內容有 home 絕對路徑或絕對目標的 symlink 就擋下，不跑其他測試
 stage notes.txt 'path /Users/someone/x'; run_hook
-check hardcoded_path_blocks '[ $rc = 1 ]' "grep -q 'notes.txt:1' '$T/err'" "[ ! -s '$MARK' ]"
+check hardcoded_path_blocks '[ $rc = 1 ]' "grep -q 'notes.txt:1' '$T/err'" "grep -q '寫死的機器路徑' '$T/err'" "[ ! -s '$MARK' ]"
 reset
-ln -s /home/someone/target "$R/abs-link"; git -C "$R" add abs-link; run_hook
+# 直接寫進 index（mode 120000）：Windows 上 ln -s 指向不存在的目標會失敗；hook 只看 staged 內容
+blob=$(printf %s /home/someone/target | git -C "$R" hash-object -w --stdin)
+git -C "$R" update-index --add --cacheinfo "120000,$blob,abs-link"; run_hook
 check absolute_symlink_blocks '[ $rc = 1 ]' "grep -q 'abs-link: symlink' '$T/err'"
 reset
 stage notes.txt 'path ~/x and $HOME/y'; run_hook

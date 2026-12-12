@@ -236,6 +236,9 @@ def check(root: Path, staged: bool) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows 管線預設用 ANSI code page（如 cp950），git hook 擷取的訊息會變亂碼；固定輸出 UTF-8
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="檢查或修正版控內容裡寫死的 home 路徑。")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--check", action="store_true", help="有違規就 exit 1")
