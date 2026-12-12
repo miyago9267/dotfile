@@ -25,11 +25,16 @@ class StripOrcaTest(unittest.TestCase):
         self.assertNotIn(b"\r\n", r.stdout)
         self.assertEqual(json.loads(r.stdout), {"a": 1})
 
-    def test_non_ascii_roundtrip_utf8(self):
-        obj = {"說明": "中文 😀"}
-        r = run(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+    def test_non_ascii_does_not_block_strip(self):
+        # 「能」的 UTF-8 尾位元組 0xBD 在 cp950 會和後面的反斜線合成一個字，文字模式讀入就解析失敗、Orca hook 原樣漏出
+        keep = {"hooks": [{"type": "command", "command": "echo 中文 😀"}]}
+        src = {
+            "說明": "功能\\",
+            "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "bash ~/.orca/x.sh"}]}, keep]},
+        }
+        r = run(json.dumps(src, ensure_ascii=False).encode("utf-8"))
         self.assertEqual(r.returncode, 0)
-        self.assertEqual(json.loads(r.stdout.decode("utf-8")), obj)
+        self.assertEqual(json.loads(r.stdout.decode("utf-8")), {"說明": "功能\\", "hooks": {"Stop": [keep]}})
 
     def test_strips_orca_hook(self):
         src = {
