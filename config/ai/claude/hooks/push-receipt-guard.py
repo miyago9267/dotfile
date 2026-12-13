@@ -31,7 +31,7 @@ PR_CREATE = re.compile(r"(?:^|[\s;&|(])gh\s+pr\s+create(?=\s|$|;|&|\|)")
 MUTATING = re.compile(
     r"(?:^|[\s;&|(])git(?:\s+(?:-C\s+\S+|-c\s+\S+|--[\w-]+(?:=\S+)?))*\s+(?:commit|merge|rebase|cherry-pick|am|revert|pull|reset)(?=\s|$|;|&|\|)"
 )
-CD = re.compile(r"(?:^|[;&|(])\s*cd\s+(\S+)\s*(?:&&|;)")
+CD = re.compile(r"(?:^|(?<=[;&|(]))\s*cd\s+(\S+)\s*(?:&&|;)")
 DASH_C = re.compile(r"-C\s+(\S+)")
 
 

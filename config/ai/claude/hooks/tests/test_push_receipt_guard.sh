@@ -75,4 +75,19 @@ quiet "$OUT" "git push"; ck non_git_quiet $?
 newrepo r13; echo b >> a.sh; trk pre i1 "$R" "terraform validate"; trk post i1 "$R" "terraform validate"; commit a.sh
 quiet "$R" "git push"; ck infra_verify_allow $?
 
+# 14 收據歸屬由指令的 cd 決定：cwd 在 A、驗證的是 B → 只有 B 的推送放行
+newrepo ra; RA=$R; echo b >> a.sh; git -C "$RA" commit -qam a
+newrepo rb; RB=$R; echo b >> a.sh
+trk pre c1 "$RA" "cd $RB && bash tests/t.sh"; trk post c1 "$RA" "cd $RB && bash tests/t.sh"
+git -C "$RB" commit -qam b
+quiet "$RB" "git push origin main"; ck cd_receipt_repo_b_allow $?
+denied "$RA" "git push origin main"; ck cd_receipt_repo_a_deny $?
+# 15 python3 tools/run_tests.py 產生收據
+newrepo rt; echo b >> a.sh; trk pre c2 "$R" "python3 tools/run_tests.py"; trk post c2 "$R" "python3 tools/run_tests.py"; commit a.sh
+quiet "$R" "git push"; ck run_tests_receipt_allow $?
+# 16 驗證指令 cd 到非 git 目錄 → 不記收據
+newrepo rn; echo b >> a.sh; commit a.sh
+trk pre c3 "$R" "cd $OUT && bash tests/t.sh"; trk post c3 "$R" "cd $OUT && bash tests/t.sh"
+denied "$R" "git push"; ck cd_non_git_no_receipt_deny $?
+
 [ $fail = 0 ] && echo "all passed"; exit $fail

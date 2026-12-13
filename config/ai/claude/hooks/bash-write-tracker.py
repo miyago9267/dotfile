@@ -48,12 +48,19 @@ def load_sibling(filename: str):
     return mod
 
 
-def verify_receipt_info(root: str, command: str) -> dict:
-    """驗證類指令：回傳 {verify_tree, receipt, command}；不是驗證指令或任何失敗回傳空 dict。"""
+def verify_receipt_info(cwd: str, command: str) -> dict:
+    """驗證類指令：回傳 {verify_tree, receipt, command}；收據的 repo 由指令的 cd / git -C 決定。
+    不是驗證指令、目標不是 git repo 或任何失敗都回傳空 dict。"""
     try:
-        if not load_sibling("completion-evidence-guard.py").VERIFY_CMD.search(command):
+        m = load_sibling("completion-evidence-guard.py").VERIFY_CMD.search(command)
+        if not m:
             return {}
-        receipt = load_sibling("push-receipt-guard.py").receipt_file(root)
+        push = load_sibling("push-receipt-guard.py")
+        target = push.target_dir(cwd, command[:m.start()], command[:m.start()])
+        if not os.path.isdir(target):
+            return {}
+        root = git(target, "rev-parse", "--show-toplevel").decode().strip()
+        receipt = push.receipt_file(root)
         src = os.path.join(root, git(root, "rev-parse", "--git-path", "index").decode().strip())
         fd, tmp = tempfile.mkstemp(prefix="receipt-index-")
         os.close(fd)
@@ -141,7 +148,7 @@ def main() -> None:
         os.makedirs(base, exist_ok=True)
         with open(pre_file, "w", encoding="utf-8") as fh:
             json.dump({"repo": root, "state": now, "t0": time.time(),
-                       **verify_receipt_info(root, str((payload.get("tool_input") or {}).get("command") or ""))}, fh)
+                       **verify_receipt_info(cwd, str((payload.get("tool_input") or {}).get("command") or ""))}, fh)
         return
     with open(pre_file, encoding="utf-8") as fh:
         before = json.load(fh)
