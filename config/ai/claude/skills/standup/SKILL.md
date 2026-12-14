@@ -34,17 +34,19 @@ user-invocable: true
 
    週報模式時，取足以涵蓋上週一的天數，再自行依日期過濾到上週一至週五（collect.py 只支援 `--days`）。
 
-   同時讀 `~/Project/Active/ITRD/.ai/TODO.md`：它是待辦的唯一清單。今日待辦優先從
-   「驗證中」「待做」挑，已標 `[x]` 的不再列成待辦；「等別人」直接對應阻塞欄。
+   同時讀 `~/Project/Active/ITRD/.ai/TODO.md`：它是待辦的參考清單，不是報告清單。
+   「等別人」對應阻塞欄；其他未完成項目只有符合第 2 步的「近期活動」才列進報告。
 
-   來源是 ITRD / DevOps / itrd-kb / sre-kb 的 git commits（所有 branch、author
-   含 `miyago`）與 Claude session 提問。session 沒有 commit 時，代表調查、排查、
-   支援類工作，一樣算進去。
+   來源是 ITRD / DevOps / vigil / itrd-kb / sre-kb 的 git commits（所有 branch、author
+   含 `miyago`）、sre-kb 每日 journal，以及 Claude session（每天的第一則、最後一則提問與最後一則回覆）。
+   session 沒有 commit 時，代表調查、排查、支援類工作，一樣算進去。
 
 2. 求證（報告前必做）：
 
-   - 先找上一份報告當基準：在最近的 Claude session（`~/.claude/projects/*/*.jsonl`）裡找 Miyago 最近一次貼上的進度回報或週報（pasted_content 內含「1. Infra：」這類格式）。上一份未完成的每一條都要延續、依新證據更新狀態，不能漏列；已完成的項目照第 3 步的時間範圍取捨。
-   - 每一條要列進報告的項目都要求證，來源依序：上一份報告 → `TODO.md` → 知識庫（sre-knowledge-base、itrd-knowledge-base 的 LOG.md 與 wiki）→ live 狀態。
+   - 先找上一份報告當基準：跑 `python3 ~/.claude/skills/standup/scripts/collect.py --last-report`，取 Miyago 自己貼出的最近一份報告。assistant 產出的草稿不算基準：Miyago 貼出時刪掉的項目視為已放棄，不要再加回來。
+   - 延續要有近期活動：上一份報告或 TODO 裡未完成的項目，只有在證據範圍內（日報為最近 3 個工作天，週報為該週）有 commit、journal、session 或 live 狀態變化時才列進報告，並依新證據更新狀態。沒有近期活動的不列進報告，改在報告後用一行「長期未動，要保留嗎：…」列出（最多 5 項），由 Miyago 決定。
+   - 新事一條都不能漏：證據裡每一組 commit、每個 journal 標題、每個有結果的 session，都要對應到報告的一條，或在依據行說明排除的原因（太技術、個人專案）。報告寫完後先對一次這個覆蓋。
+   - 每一條要列進報告的項目都要求證，來源依序：當期證據（commit、journal、session）→ live 狀態 → `TODO.md` → 上一份報告。
    - live 狀態只用唯讀查詢，例如 GitLab MCP 查 MR／issue 狀態、`argocd app list`、`kubectl get`、`gcloud ... list/describe`、`dig`，以及 repo 裡的實際設定（例如 appset 還有沒有 testing 元素）。
    - 「已完成」必須有 commit、MR 已合併或 live 狀態佐證；「預計日期」必須有出處（Miyago 的上一份報告、TODO、issue），沒有出處就用「（調查中）」，不自己推日期。
    - TODO 和 live 狀態衝突時，以 live 為準，報告照 live 寫，並把差異放進「更新 TODO.md」的提議。
@@ -65,8 +67,8 @@ user-invocable: true
    - 同一議題的多個 commit 合成一條，寫成做了什麼事，不逐條抄 commit message。
    - 只寫有證據的事。session 只有提問、看不出結果的，標「（調查中）」而不是「（MM/DD(週X)已完成）」。
    - revert、暫緩、drift 同步這類事要保留，站會上常被追問。
-   - 日報模式：已完成項目只列最近兩個工作天（含今天）內完成的，更早完成的不列；進行中、預計、等待PM規劃、暫緩、調查中的項目照常延續。
-   - 週報模式：超出範圍的已完成項目不列；未完成項目照樣延續，並帶上「預計MM/DD(週X)」。
+   - 日報模式：已完成項目只列最近兩個工作天（含今天）內完成的，更早完成的不列；未完成的項目依第 2 步「近期活動」規則取捨。
+   - 週報模式：超出範圍的已完成項目不列；未完成項目依第 2 步「近期活動」規則取捨，留下的帶上有出處的「預計MM/DD(週X)」。
 
 4. 延續出「今日待辦」3-5 條（僅日報；週報沒有此區塊）。從上一步的議題往下接，每條前面標類別，例如 `[Infra]`。常見延續方向：
    - 做到一半的 → 繼續 / 收尾（開 MR、補 review 回覆、merge 後觀察）
@@ -108,7 +110,7 @@ user-invocable: true
 - 無
 ```
 
-報告後附一行「依據：N 個 commits、M 則 session、K 項 live 核對」；再用一兩句說明這次求證後和上一份報告或 TODO 不一樣的地方（例如 MR 其實已合併、預計日期已趕不上）。查不到證據而排除的項目列一行，附上原因。
+報告後附一行「依據：N 個 commits、J 篇 journal、M 則 session、K 項 live 核對」；再用一兩句說明這次求證後和上一份報告或 TODO 不一樣的地方（例如 MR 其實已合併、預計日期已趕不上）。查不到證據而排除的項目列一行，附上原因。
 
 ## 邊界
 
