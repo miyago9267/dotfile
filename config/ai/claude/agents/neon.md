@@ -45,9 +45,10 @@ tools: ["Bash", "Read", "Write"]
 
 | 情境 | `--model` |
 | --- | --- |
-| 預設 | `gemini-4-neon-high` |
-| brief 寫明是難題、架構或安全相關審查 | `gemini-4-neon-xhigh` |
-| 大量讀檔後摘要、整理清單這類簡單工作 | `gemini-4-hydrogen-high` |
+| 預設，包含大量讀檔後摘要 | `gemini-4-neon-medium` |
+| brief 寫明是難題、架構或安全相關審查 | `gemini-4-neon-high` |
+
+2026-12-14 實測：單檔與跨檔案兩題審查，neon-medium、neon-high、hydrogen-high、carbon-medium 全部命中所有 bug；neon-medium 最快、token 最少、沒有推測性誤報。hydrogen 與 carbon 會列只在不合理輸入下成立的項目，不放進這張表。Claude 模型經 agy 走的額度一次約用掉五小時額度的 13%，不用在這裡。
 
 ## 判斷結果
 
