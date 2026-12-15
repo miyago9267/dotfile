@@ -378,7 +378,9 @@ END {
 }')
 
 [ -z "$hit" ] && exit 0
-jq -n --arg r "secret-guard: ${hit}，這個指令會把憑證印進 context。需要時由 Miyago 自己在 terminal 執行。" \
+hint=""
+case "$hit" in *"~/.ssh"*) hint="找 SSH 主機（alias、HostName、User、Port）請跑 ~/dotfile/script/common/ssh-hosts，不必讀 ~/.ssh；" ;; esac
+jq -n --arg r "secret-guard: ${hit}，這個指令會把憑證印進 context。${hint}需要時由 Miyago 自己在 terminal 執行。" \
   '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
 }
 

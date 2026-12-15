@@ -1622,6 +1622,13 @@
    "layer": "block",
    "test": "config/ai/claude/hooks/tests/test_release_guard.sh",
    "origin": "agent 自行執行發版指令（release、publish、push --tags）"
+  },
+  {
+   "id": "HK-037",
+   "path": "config/ai/claude/hooks/permission-request.py",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_permission_request.sh",
+   "origin": "權限對話框讓 agent 停擺（docker compose 等了 1091 分鐘）；關卡類 deny 並要求記成阻塞，其餘通過 guard 的 allow，逾時或例外交回對話框"
   }
  ]
 }

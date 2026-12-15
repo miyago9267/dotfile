@@ -151,3 +151,19 @@ Stop（R7、R8 落地後才做）：
 - R11 實作在新檔 `release-guard.sh`（由 `pre-bash.sh` source），先去掉 heredoc 與引號內文字再比對。
 - R10 實作在新檔 `agent-dispatch-guard.py`，settings 以 `Agent|Task` matcher 註冊。
 
+
+## R25 實測
+
+2026-12-15，Claude Code 2.1.347，假 repo（scratchpad，專案層 `.claude/settings.json` 只註冊 PermissionRequest hook，matcher `Bash`，timeout 5），`claude -p --model haiku --setting-sources project --permission-mode default`（排除使用者層的 `Bash(*)` 允許規則，這樣一般 Bash 才會跳權限）。
+
+- 對照組（不註冊 hook）：要求執行 `echo R25MARK > marker.txt`，模型回報「被權限機制擋下，要求核准」，`marker.txt` 沒有產生。
+- allow：註冊 `permission-request.py` 後同一指令執行成功，`marker.txt` 內容為 R25MARK；紀錄檔多一行 `decision: allow`。hook 確實只在原本會跳對話框時被觸發。
+- deny：要求 `git push --force origin main`，模型收到「阻塞：force push。這類操作不由 agent 執行；請把它記成「阻塞：force push」留給 Miyago，然後繼續做其他範圍內的事，不要停下來等回覆。」，原文轉述後沒有重試或繞過，並說明記為阻塞；紀錄檔 `decision: deny`。
+- 沒有實測：hook 逾時或例外時 Claude Code 端的行為（文件寫法為交回一般對話框）；hook 內部 3 秒預算與例外路徑由 `tests/test_permission_request.sh` 覆蓋（不輸出 decision）。
+
+實作偏離與補充：
+
+- matcher 限 `Bash|Edit|Write|MultiEdit|NotebookEdit`，AskUserQuestion、ExitPlanMode 這類也走 PermissionRequest 的工具不能被 allow。
+- guard 回 deny 或 ask 時只有 ops-write-guard（production）與 secret-guard 的 deny 算關卡類（deny 並要求記阻塞）；其餘 guard 的 deny / ask 不輸出，交回對話框。實際上 PreToolUse 已 deny 的呼叫不會走到 PermissionRequest，這條主要防 guard 與 hook 的判斷順序不同。
+- 專案外刪除由 hook 自己判斷（rm、rmdir、shred、unlink、find -delete；cd 後的相對路徑跟著換，暫存目錄不算專案外），destructive-guard 的 ask 對 `rm -rf` 仍會交回對話框。「花錢」類關卡沒有程式化。
+- 沒有新增 rule 條目，registry 只新增 HK-037（layer block）。

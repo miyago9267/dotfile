@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""列出 ~/.ssh/config（含 Include）裡的 SSH 主機，每行 `alias  user@hostname:port`，唯讀。
+
+只輸出 HostName、Port、User；不輸出 IdentityFile、ProxyCommand、ProxyJump 或任何金鑰路徑，所以 agent 可以用它找主機
+（例如 aluo）而不必讀 ~/.ssh。依 ssh 的規則，每個選項取第一個符合的值；萬用字元的 Host 只提供預設值，不單獨列出。
+SSH_HOSTS_CONFIG 可指定其他設定檔（測試用）。
+"""
+from __future__ import annotations
+
+import fnmatch
+import glob
+import os
+import re
+import sys
+
+WANT = {"hostname": "hostname", "port": "port", "user": "user"}
+
+
+def lines(path: str, seen: set[str], depth: int = 0):
+    real = os.path.realpath(path)
+    if real in seen or depth > 8:
+        return
+    seen.add(real)
+    try:
+        with open(real, encoding="utf-8", errors="replace") as f:
+            raw = f.read().splitlines()
+    except OSError:
+        return
+    base = os.path.dirname(os.path.expanduser("~/.ssh/config"))
+    for ln in raw:
+        ln = ln.strip()
+        if not ln or ln.startswith("#"):
+            continue
+        parts = re.split(r"\s*=\s*|\s+", ln, maxsplit=1)
+        key, val = parts[0].lower(), (parts[1].strip() if len(parts) > 1 else "")
+        if key == "include":
+            for pat in val.split():
+                pat = os.path.expanduser(pat)
+                if not os.path.isabs(pat):
+                    pat = os.path.join(base, pat)
+                for p in sorted(glob.glob(pat)):
+                    yield from lines(p, seen, depth + 1)
+        else:
+            yield key, val
+
+
+def main() -> int:
+    cfg = os.environ.get("SSH_HOSTS_CONFIG") or os.path.expanduser("~/.ssh/config")
+    blocks: list[tuple[list[str], dict[str, str]]] = []
+    cur: dict[str, str] | None = {}
+    pats: list[str] = []
+    glob_opts: dict[str, str] = {}
+    for key, val in lines(cfg, set()):
+        if key == "host":
+            pats = val.split()
+            cur = {}
+            blocks.append((pats, cur))
+        elif key == "match":
+            cur = None
+        elif key in WANT and cur is not None:
+            cur.setdefault(WANT[key], val.split()[0] if val else "")
+    aliases: list[str] = []
+    for pats, _ in blocks:
+        for p in pats:
+            if not any(c in p for c in "*?!") and p not in aliases:
+                aliases.append(p)
+    for a in aliases:
+        opt: dict[str, str] = {}
+        for pats, o in blocks:
+            neg = any(p.startswith("!") and fnmatch.fnmatchcase(a, p[1:]) for p in pats)
+            if neg or not any(not p.startswith("!") and fnmatch.fnmatchcase(a, p) for p in pats):
+                continue
+            for k, v in o.items():
+                opt.setdefault(k, v)
+        host = opt.get("hostname", a).replace("%h", a)
+        user = opt.get("user")
+        print("%s  %s%s:%s" % (a, user + "@" if user else "", host, opt.get("port", "22")))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
