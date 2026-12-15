@@ -41,30 +41,54 @@ run subagent_ja pass "$(python3 -c 'import json;print(json.dumps({"hook_event_na
 run md_sources_list pass "$(msg $'這次查到的結論是新版本已經修正這個問題，影響範圍只限於舊設定。\n\nSources:\n- [Kubernetes Release Notes for Version One Point Two Three](https://example.com/a)\n- [Migration Guide Overview and Steps Here](https://example.com/b)\n- [Known Issues Tracker Summary Page](https://example.com/c)')"
 run md_link_in_en block "$(msg $'The fix landed in the release, see [the upstream changelog entry for details](https://example.com/x) and then we verified every file.')"
 
-# PostToolUse：假 transcript
-pt=$(mktemp)
-python3 - "$pt" <<'EOF'
+# 短英文、數學區塊、CLI 合成訊息
+run en_four_words block "$(msg $'先處理完畢。\n\nNow the header and the sample data.')"
+run en_applied block "$(msg 'Applied. Merge infra branch to master.')"
+run math_block pass "$(msg $'公式如下：\n\n$$\n\\sum_{i=1}^{n} \\frac{a_i}{b} = total value here\n$$\n\n以上。')"
+run cli_login pass "$(msg 'Login expired · Please run /login')"
+run cli_limit pass "$(msg "You've hit your 5-hour limit · resets 3pm")"
+run zh_identifiers pass "$(msg $'已改好 handleRequest 與 user_id，並跑過 npm test 全部通過。')"
+
+# Stop 重入：他人的 feedback 要查，自己的放行
+TMP=$(mktemp -d); export HOME="$TMP/home"; mkdir -p "$HOME"
+sf=$TMP/stop.jsonl
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"hi"}}' \
+  '{"type":"user","message":{"role":"user","content":"Stop hook feedback:\n[x]: 請補上 /goal 的下一步"}}' > "$sf"
+run reentry_other_feedback block "{\"last_assistant_message\":\"Applied. Merge infra branch to master.\",\"stop_hook_active\":true,\"transcript_path\":\"$sf\"}"
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"hi"}}' \
+  '{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Stop hook feedback:\n上一則回覆有英文段落。請把整則回覆完整用台灣繁體中文重講"}]}}' > "$sf"
+run reentry_own_feedback pass "{\"last_assistant_message\":\"Applied. Merge infra branch to master.\",\"stop_hook_active\":true,\"transcript_path\":\"$sf\"}"
+
+# PostToolUse / PostToolUseFailure：假 transcript，第二個 tool_use 也提醒、同一則只提醒一次
+pt=$TMP/pt.jsonl
+python3 - "$pt" <<'PYEOF'
 import json, sys
-def rec(blocks, mid="m1"):
+def asst(blocks, mid):
     return json.dumps({"type": "assistant", "message": {"id": mid, "role": "assistant", "content": blocks}})
+def use(i): return {"type": "tool_use", "id": i, "name": "Bash", "input": {}}
+def res(i): return json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": i, "content": "ok"}]}})
 en = "Export header wasn't matched by my sed and the fix is now applied to every file."
 lines = [
-    '{"type":"user","message":{"role":"user","content":"hi"}}',
-    rec([{"type": "text", "text": en}]),
-    rec([{"type": "tool_use", "id": "toolu_A", "name": "Bash", "input": {}}]),
-    rec([{"type": "tool_use", "id": "toolu_B", "name": "Bash", "input": {}}]),
+    '{"type":"user","message":{"role":"user","content":"舊的 prompt"}}',
+    asst([{"type": "text", "text": en}, use("toolu_0")], "old"),
+    '{"type":"user","message":{"role":"user","content":"新的 prompt"}}',
+    asst([{"type": "text", "text": "先看一下設定。"}, use("toolu_A")], "m1"),
+    res("toolu_A"),
+    asst([{"type": "text", "text": en}, use("toolu_B")], "m2"),
 ]
 open(sys.argv[1], "w").write("\n".join(lines) + "\n")
-EOF
-runpt() { # name expect(remind|quiet) json
-  out=$(printf '%s' "$3" | python3 "$HOOK")
-  if [ "$2" = remind ]; then echo "$out" | grep -q '"hookEventName": "PostToolUse"' && echo "$out" | grep -q additionalContext || { echo "FAIL $1: $out"; fail=1; }
+PYEOF
+runpt() { # name expect(remind|quiet) event session_id
+  out=$(printf '%s' "{\"hook_event_name\":\"$3\",\"session_id\":\"$4\",\"transcript_path\":\"$pt\"}" | python3 "$HOOK")
+  if [ "$2" = remind ]; then echo "$out" | grep -q "\"hookEventName\": \"$3\"" && echo "$out" | grep -q additionalContext || { echo "FAIL $1: $out"; fail=1; }
   else [ -z "$out" ] || { echo "FAIL $1: $out"; fail=1; }; fi
 }
-runpt post_first remind "{\"hook_event_name\":\"PostToolUse\",\"transcript_path\":\"$pt\",\"tool_use_id\":\"toolu_A\"}"
-runpt post_second quiet "{\"hook_event_name\":\"PostToolUse\",\"transcript_path\":\"$pt\",\"tool_use_id\":\"toolu_B\"}"
-runpt post_no_id quiet "{\"hook_event_name\":\"PostToolUse\",\"transcript_path\":\"$pt\"}"
-runpt post_unknown_id quiet "{\"hook_event_name\":\"PostToolUse\",\"transcript_path\":\"$pt\",\"tool_use_id\":\"toolu_Z\"}"
-runpt post_bad_json quiet 'not json'
-rm -f "$pt"
+runpt post_second_tool_use remind PostToolUse s1
+runpt post_same_message_once quiet PostToolUse s1
+runpt post_failure_event remind PostToolUseFailure s2
+runpt post_failure_dedup quiet PostToolUseFailure s2
+out=$(printf '%s' "{\"hook_event_name\":\"PostToolUse\",\"transcript_path\":\"$TMP/none.jsonl\"}" | python3 "$HOOK")
+[ -z "$out" ] || { echo "FAIL post_missing_transcript: $out"; fail=1; }
+out=$(printf 'not json' | python3 "$HOOK"); [ -z "$out" ] || { echo "FAIL post_bad_json"; fail=1; }
+rm -rf "$TMP"
 [ $fail = 0 ] && echo "all passed"; exit $fail
