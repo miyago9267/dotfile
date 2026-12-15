@@ -67,10 +67,39 @@ run r14_ok_fg_tail_f none 'tail -f x.log'
 run r14_ok_mention none "echo 'sleep 30'"
 run r14_ok_plain none 'ls'
 
-# 壞輸入與 helper 缺失：放行（這三條不是安全邊界）
+# 壞輸入：放行
 n=$((n + 1))
 out=$(printf 'not json' | bash "$HOOK" 2>/dev/null); rc=$?
 { [ -z "$out" ] && [ $rc = 0 ]; } || { echo "FAIL bad_json rc=$rc out=$out"; fail=1; }
+
+# helper 缺失或出錯：命中相關字樣才 deny，不相關指令放行（資料都在 mktemp）
+T=$(mktemp -d) || { echo "FAIL mktemp"; exit 1; }
+trap 'rm -rf "$T"' EXIT
+BASH_BIN=$(command -v bash)
+mkdir -p "$T/bin"
+for b in jq cat; do ln -s "$(command -v $b)" "$T/bin/$b"; done
+run_nopy() { # command -> hook output with PATH lacking python3
+  printf '%s' "$1" | jq -Rs '{tool_input:{command:.}}' | PATH="$T/bin" "$BASH_BIN" "$HOOK" 2>/dev/null
+}
+n=$((n + 1))
+out=$(run_nopy 'sleep 30'); printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' | grep -q '規則檢查程式出錯' \
+  && [ "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision')" = deny ] \
+  || { echo "FAIL nopy_sleep_deny out=$out"; fail=1; }
+n=$((n + 1))
+out=$(run_nopy 'agent-secret run N -- echo hi'); [ "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision')" = deny ] \
+  || { echo "FAIL nopy_agent_secret_deny out=$out"; fail=1; }
+n=$((n + 1))
+out=$(run_nopy 'ls -la'); { [ -z "$out" ]; } || { echo "FAIL nopy_plain_allow out=$out"; fail=1; }
+
+# helper 回傳壞輸出（非零結束，stdout 有或沒有內容）：deny
+cp "$HOOK" "$T/cmd-rules-guard.sh"
+for body in 'exit 1' 'echo garbage; exit 1'; do
+  printf '%s\n' "$body" > "$T/cmd_rules.py"
+  n=$((n + 1))
+  out=$(printf 'sleep 30' | jq -Rs '{tool_input:{command:.}}' | bash "$T/cmd-rules-guard.sh" 2>/dev/null)
+  [ "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // empty')" = deny ] \
+    && printf '%s' "$out" | grep -q '規則檢查程式出錯' || { echo "FAIL helper_bad_output ($body) out=$out"; fail=1; }
+done
 
 # R29：每個 deny 訊息都有 agent 自己能走的路
 n=$((n + 1))
