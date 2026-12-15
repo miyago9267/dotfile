@@ -33,7 +33,8 @@ REGISTRY = "config/ai/rules/registry.json"
 SETTINGS = "config/ai/claude/settings.json"
 PRE_BASH = "config/ai/claude/hooks/pre-bash.sh"
 HOOK_DIR = "config/ai/claude/hooks"
-REFERENCERS = [SETTINGS, PRE_BASH, "script/git-hooks/pre-commit"]
+# stop-gate.py 是 Stop 類 hook 的 dispatcher，它列出的子檢查也算被引用（dispatcher 自己仍須在 settings.json 註冊）
+REFERENCERS = [SETTINGS, PRE_BASH, "script/git-hooks/pre-commit", "config/ai/claude/hooks/stop-gate.py"]
 LAYERS = ("structure", "block", "test", "judgment", "reminder")
 SELF_SKIP = ("script/common/rules_audit.py", "docs/specs/rule-enforcement/")
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".ai", ".venv"}

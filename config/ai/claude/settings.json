@@ -280,8 +280,8 @@
           },
           {
             "type": "command",
-            "command": "python3 ~/dotfile/config/ai/claude/hooks/zh-tw-guard.py",
-            "timeout": 5
+            "command": "python3 ~/dotfile/config/ai/claude/hooks/stop-gate.py",
+            "timeout": 8
           }
         ]
       }
@@ -348,18 +348,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ~/dotfile/config/ai/claude/hooks/zh-tw-guard.py",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 ~/dotfile/config/ai/claude/hooks/goal-handoff-guard.py",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 ~/dotfile/config/ai/claude/hooks/completion-evidence-guard.py",
-            "timeout": 5
+            "command": "python3 ~/dotfile/config/ai/claude/hooks/stop-gate.py",
+            "timeout": 8
           }
         ]
       },

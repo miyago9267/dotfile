@@ -257,9 +257,9 @@
    "id": "AG-029",
    "file": "config/ai/AGENTS.md",
    "text_sha": "2640326daaaf",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/stop-gate.py",
+   "test": "config/ai/claude/hooks/tests/test_stop_gate.sh",
    "origin": "該自己做的事丟回 Miyago，或不該問卻問"
   },
   {
@@ -419,9 +419,9 @@
    "id": "AG-047",
    "file": "config/ai/AGENTS.md",
    "text_sha": "8950680f7883",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/stop-gate.py",
+   "test": "config/ai/claude/hooks/tests/test_stop_gate.sh",
    "origin": "未驗證就宣告完成"
   },
   {
@@ -1629,6 +1629,13 @@
    "layer": "block",
    "test": "config/ai/claude/hooks/tests/test_permission_request.sh",
    "origin": "權限對話框讓 agent 停擺（docker compose 等了 1091 分鐘）；關卡類 deny 並要求記成阻塞，其餘通過 guard 的 allow，逾時或例外交回對話框"
+  },
+  {
+   "id": "HK-038",
+   "path": "config/ai/claude/hooks/stop-gate.py",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_stop_gate.sh",
+   "origin": "Stop 類 hook 各自擋、重試行為不一致；統一成每回合最多擋 2 次的關卡，並擋下把可自行決定的事丟回給 Miyago"
   }
  ]
 }

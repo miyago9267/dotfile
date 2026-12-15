@@ -203,3 +203,27 @@ Stop（R7、R8 落地後才做）：
 - guard 回 deny 或 ask 時只有 ops-write-guard（production）與 secret-guard 的 deny 算關卡類（deny 並要求記阻塞）；其餘 guard 的 deny / ask 不輸出，交回對話框。實際上 PreToolUse 已 deny 的呼叫不會走到 PermissionRequest，這條主要防 guard 與 hook 的判斷順序不同。
 - 專案外刪除由 hook 自己判斷（rm、rmdir、shred、unlink、find -delete；cd 後的相對路徑跟著換，暫存目錄不算專案外），destructive-guard 的 ask 對 `rm -rf` 仍會交回對話框。「花錢」類關卡沒有程式化。
 - 沒有新增 rule 條目，registry 只新增 HK-037（layer block）。
+
+## R24 重播
+
+2026-12-15，Mac 近 14 天 transcript（`~/.claude/projects/*/*.jsonl`，不含 subagent 檔，只讀），以 `stop-gate.py` 的 `handoff_hit` 逐回合重播（回合 = 最後一個真正 user prompt 起算，取最後一則 assistant 文字）。腳本在 scratchpad，不進 repo。
+
+- 第一版句型（只抓主動提議、排除說一聲與 AskUserQuestion 與要選項的 prompt）：1038 個回合收尾、命中 46（4.4%）。抽 20 個逐一判斷：合法（屬 R23）11 個，超過 1/5，所以要縮窄。合法的類型：碰別人（Whydog 的 dev 機防火牆、在 issue 留言 tag 人）、production 回滾、只有 Miyago 知道的事（GAS 誰管、權限），以及使用者只是發問、agent 沒動任何檔時順口提議的選配動作；另有編號清單裡的教學步驟被當成選項。
+- 縮窄：結尾 500 字內出現關卡字樣（force push、production、正式機、回滾、防火牆、sudo、密碼、留言、tag、secret 等）不擋；使用者 prompt 是問句且本回合沒有改檔或派 Agent 不擋；「要不要你自己…」不擋；編號清單只在結尾有「你選哪」「哪個」這類明確選擇句時才算。
+- 縮窄後重播：命中 8（0.8%，8 / 1038）。命中數不足 20，全部逐一判斷：合法 1 個（使用者 prompt 只有「我想要」三個字，agent 無從猜，列選項是合理的），其餘 7 個都是 agent 自己能做的提議（分兩筆提交、關掉 runner、開一個預覽、更新交接手冊等），合法比例 1/8，低於 1/5。
+- ITRD：沒有重播。這次從 Mac 解析不到 ITRD 的主機名（未取得連線方式），依指示只做 Mac；ITRD 的數字沿用 2026-12-15 初次重播的寬鬆版，不能代表縮窄後的句型。
+- 代價：縮窄後漏掉的主要是「問答式回合的順口提議」與「提到關卡字樣的提議」，這是刻意取捨，避免誤擋換來重寫。
+
+## 偏離與補充（Phase B1：stop-gate 實作）
+
+2026-12-15。範圍：R7、R8、R22 到 R24、R31。
+
+- 三支舊 hook 不改程式，`stop-gate.py` 以子程序呼叫（stdin 傳同一份 payload，`stop_hook_active` 強制為 false，讓它們各自判斷內容）。結果：exit 2 取 stderr、stdout 的 `decision: block` 取 reason、其他 exit code 或逾時（3 秒）算該 check 例外，reason 註明「檢查 X 例外」。舊 hook 仍可單獨執行，原有測試不變。
+- Stop 與 SubagentStop 各註冊一次 `stop-gate.py`（timeout 8）。SubagentStop 只跑 zh-tw-guard（維持原本只查簡體），不跑 R22。PostToolUse、PostToolUseFailure 上的 zh-tw-guard 註冊照舊。
+- R8：回合邊界是 transcript 中最後一個非 `isMeta`、非 tool_result、非「Stop hook feedback」的 user 條目 uuid；SubagentStop 用 `agent_id`。state 檔 `<session>.json` 以 `main` 或 `sub:<agent_id>` 為 key，保留最近 30 個 key。讀不到 transcript 時沒有回合 id：非重試的 Stop 視為新回合，重試靠 `stop_hook_active` 與預算。`stop_hook_active` 且上一輪沒有語言問題一律放行；有語言問題時只重跑 zh-tw-guard。
+- dispatcher 例外（含 `last_assistant_message` 不是字串）：不擋，錯誤一行寫進 `~/.claude/state/stop-gate/errors.log`。存 state 失敗也只寫 log。
+- R22 只看最後一段的最後兩句（去 code、引用、短引號），句型：要我…嗎、要不要我、要不要…？、要的話我可以、需要我…嗎、shall I、want me to，以及結尾編號清單加明確選擇句。`/goal` 生效且 goal-handoff-guard 已擋時不再重複報 R22。R22 只在非重試的 Stop 檢查（重試只管語言）。
+- R23 實作：「阻塞：」開頭且第一段含關卡字樣放行（阻塞但原因不是關卡的仍擋）；本回合有 AskUserQuestion、使用者 prompt 含要選項／給我方案／先別做／先問我／你覺得呢放行；「跑完…說一聲」這類句子不算提議。另加 R24 縮窄的三項例外（見重播一節）。
+- R31：本回合有 `is_error` 的 tool_result 且內容含「hook error／blocked／denied」時，句型加上「要不要（一起）提交／推送／開 MR」不需問號的版本。
+- registry：AG-029 與 AG-047 升為 block，enforcer 指向 `stop-gate.py`，test 為 `test_stop_gate.sh`；新增 HK-038。`rules_audit.py` 的引用來源加入 `stop-gate.py`，因為被搬進 dispatcher 的三支 hook 不再直接出現在 settings.json。
+- 沒做：R17 到 R19（Phase C）、R32、R33。ITRD 重播見上。
