@@ -65,6 +65,42 @@ Stop（R7、R8 落地後才做）：
 - **R18 (PF-015)**: When the first two paragraphs of the final reply, outside code and quotes, contain 抱歉、對不起、我的疏失、我的錯 or 請原諒, the dispatcher shall report it. English words are not checked.
 - **R19 (AG-017)**: When the final reply has emoji (U+1F300 to U+1FAFF, U+2600 to U+27BF) outside code, and the last real user prompt in the transcript has neither emoji nor the words emoji／表情符號, the dispatcher shall report it.
 
+### C2. 不把可自行決定的事丟回給 Miyago（AG-029、AG-047，Phase B 優先）
+
+依據：2026-12-15 Miyago 表示不想睡醒時看到 agent 只做了 5% 就停下來等 yes/no，大部分事情 agent 可以自己決定。`goal-handoff-guard.py` 目前只在 `/goal` 期間生效。
+
+- **R22**: When the final reply ends (last paragraph, outside code and quotes) with a handoff question or offer, such as 要不要、要我…嗎、可以嗎、好嗎、你決定、等你確認、你點頭、shall I、want me to, or a numbered option list awaiting a choice, the Stop gate shall block with: decide by the recommended option, continue, and list the assumptions at the end.
+- **R23**: R22 shall not fire when (a) the reply starts with 「阻塞：」 plus a reason that names one of the gated actions (force push, deleting remote branches or tags, release, production, external mutation, secrets, irreversible deletion outside the project, spending money) or a fact only Miyago knows; (b) the turn called `AskUserQuestion`; (c) the user's own prompt in this turn asked for options or a plan to review (要選項、給我方案、先別做、先問我).
+- **R24**: Before R22 goes live, it shall be replayed over the last 14 days of transcripts on Mac and ITRD; the share of final replies it would block, with 20 sampled hits, shall be recorded here. If more than 1 in 5 sampled hits are legitimate questions under R23, the patterns shall be narrowed first.
+  2026-12-15 初次重播（寬鬆版 regex：任何結尾問句或「說一聲」）：Mac 671 則收尾命中 25.6%，ITRD 1543 則命中 13.4%。抽樣顯示真正的提早交棒集中在「要我…嗎」「要不要（我）…」「要的話我可以…」這類主動提議；誤中的多是等使用者做只有他能做的動作（「跑完跟我說一聲」「建好 repo 跟我說一聲」）、教學時問有沒有跟上、以及 production 決定。R22 實作時只抓主動提議句型，排除「說一聲」與教學 session，再重播一次。
+  測試：結尾「要我直接推送嗎？」擋；「阻塞：要不要 force push 由你決定」放行；本回合用過 AskUserQuestion 放行；使用者要求給選項時放行。
+
+### C3. 權限確認不再讓 agent 停擺（Phase B 最優先）
+
+依據：2026-12-15 Miyago 說等他 yes/no 的通常是權限確認。ITRD 紀錄中 auto 模式的 Bash 曾等權限 1091 分鐘（docker compose，隔天早上才按同意）、29 分鐘、11 分鐘；當時我們的 PreToolUse hook 都已放行，是 Claude Code 自己跳權限對話框。`settings.json` 的 `defaultMode` 是 `auto`。Miyago 選定用 PermissionRequest hook 處理，模式維持 auto。
+
+- **R25**: A PermissionRequest hook shall allow the request when the tool call passes every PreToolUse guard and is not in a gated category.
+- **R26**: When the request is in a gated category (force push, deleting remote branches or tags, release or publish, production context per ops-write-guard, secret values, irreversible deletion outside the project, spending money, permission-mode or settings changes), the hook shall deny with a message telling the agent to record it as 「阻塞：」 for Miyago and continue with other in-scope work.
+- **R27**: Every decision shall be appended to `~/.claude/state/permission-requests.jsonl` (tool, command head, decision, reason, time) so Miyago can review what was auto-approved.
+- **R28**: If the hook errors or times out, the system shall fall back to Claude Code's normal dialog (no silent allow).
+  測試：一般 docker compose 指令 allow；`git push --force` deny 並含「阻塞」；production kubectl deny；hook 例外時不輸出 allow。
+
+### C4. bypass 模式下被擋後不停擺
+
+依據：2026-12-15 重播近 14 天 bypass session 被擋的工具呼叫（Mac / ITRD）：Shoal dispatch guard 41 / 43 次、secret-guard 0 / 14、push-receipt-guard 6 / 10、ops-write-guard 0 / 9、`~/.ssh` 等 deny 規則 10 / 6、built-in safety 1 / 1。被擋的回合中，約三成最後以交棒給 Miyago 收尾（dispatch guard 21 / 72、push-receipt 4 / 8、secret 3 / 13、ops-write 2 / 7）。常見情境：deny 訊息寫「請使用者…」讓 agent 以為只能等人；讀不到 `~/.ssh/config` 找不到主機名就停下來問；被擋後順手把 commit、push、開 MR 也丟回去問。
+
+- **R29**: Every deny message from our hooks shall name a concrete path the agent can take itself (dispatch a role, run the check first, use a named helper, or record 「阻塞：」 and continue other work); a message whose only path is 「請使用者…」 is allowed only for the gated categories in R26.
+- **R30**: A read-only helper shall list SSH host aliases with HostName, Port and User only (no keys, no proxy secrets), so agents can find hosts like aluo without reading `~/.ssh/config`; the deny message for `~/.ssh` reads shall point to it.
+- **R31**: After a deny in a turn, R22 applies with extra weight: if the final reply hands back an action that is in-scope and not gated, the Stop gate blocks it.
+  測試：每支 block hook 的 deny 訊息都含可執行的替代路徑（以字串表驅動測試）；helper 輸出不含 IdentityFile。
+
+### D. 改 live hook 的安全
+
+- **R20**: Agents changing files under `config/ai/claude/hooks/` shall edit and test in a `git worktree` (or a scratch copy) and copy each finished file into the live tree in one write after `py_compile` / `bash -n` passes. Briefs for hook work shall state this.
+  依據：2026-12-15 Phase A 的 executor 分兩段修改 live 的 `goal-handoff-guard.py`，中間態讓使用者另一個 session 的 Stop hook 出現 SyntaxError。
+- **R21**: A PreToolUse(Edit|Write|MultiEdit) check shall deny an edit to a live `.py` hook whose resulting content does not compile, and a live `.sh` hook whose content fails `bash -n`.
+  測試：寫入語法錯誤的 `.py` 內容被擋；正確內容放行；非 hooks 目錄的檔不檢查。
+
 ## Non-goals
 
 - 89 條不可強制的規則與 36 條部分可強制中誤擋風險中、高的（PF-021、AG-047、AG-029、CL-001、AG-019、PF-012、MM-003 等）。
