@@ -29,24 +29,32 @@ user-invocable: true
 1. 收證據（read-only）：
 
    ```bash
-   python3 ~/.claude/skills/today/scripts/collect.py --days 3
+   python3 ~/.claude/skills/today/scripts/collect.py --day <上一個工作天>   # 日報的「昨天做的」
+   python3 ~/.claude/skills/today/scripts/collect.py --days 3             # 今天要做的、延續判斷
    ```
 
-   週報模式時，取足以涵蓋上週一的天數，再自行依日期過濾到上週一至週五（collect.py 只支援 `--days`）。
-
-   同時讀 `~/Project/Active/ITRD/.ai/TODO.md`：它是待辦的參考清單，不是報告清單。
-   「等別人」對應阻塞欄；其他未完成項目只有符合第 2 步的「近期活動」才列進報告。
+   週報模式時，取足以涵蓋上週一的天數，再自行依日期過濾到上週一至週五。
 
    來源是 ITRD / DevOps / vigil / itrd-kb / sre-kb 的 git commits（所有 branch、author
-   含 `miyago`）、sre-kb 每日 journal，以及 Claude session（每天的第一則、最後一則提問與最後一則回覆）。
-   session 沒有 commit 時，代表調查、排查、支援類工作，一樣算進去。
+   含 `miyago`）、sre-kb 每日 journal、ITRD auto memory（其他 session 寫下的調查結論），以及
+   每個 Claude session 的第一則提問與所有「結果：」回覆。session 沒有 commit 時，代表調查、排查、
+   支援類工作，一樣算進去。腳本輸出的 counts 為 0 的來源要說出來，不要當成沒做事。
 
-2. 求證（報告前必做）：
+   `~/Project/Active/ITRD/.ai/TODO.md` 與上一份報告**不是證據**：它們只能用來對照狀態與預計日期，
+   不能讓任何一條進入報告。
+
+2. 事實查核（印出報告前必做，未完成前不輸出任何草稿）：
+
+   - 先在內部列一張查核表，每條候選項目一列：`項目 | 證據（commit 訊息、journal 標題、session id、memory 檔名）| 證據日期 | live 核對結果`。證據欄空白的列直接刪掉；只來自 TODO 或上一份報告的列一律刪掉。
+   - 「昨天做的」只收證據日期等於上一個工作天的列；日期以證據上的時間為準，不用 TODO 或記憶推測。
+   - 每條「已完成」至少要有一項 live 核對或已合併的 commit。MR 用 GitLab MCP 查 state；session 自稱完成但 MR 仍 opened 的，寫成待合併，不寫已完成。
+   - live 查不到（憑證過期、權限不足）時，該列在依據行標「未經 live 核對」，不偷偷當成已驗證。
+   - 查核表不印出來，只印最後報告；Miyago 追問某條時再引用該列證據。
 
    - 先找上一份報告當基準：跑 `python3 ~/.claude/skills/today/scripts/collect.py --last-report`，取 Miyago 自己貼出的最近一份報告。assistant 產出的草稿不算基準：Miyago 貼出時刪掉的項目視為已放棄，不要再加回來。
    - 延續要有近期活動：上一份報告或 TODO 裡未完成的項目，只有在證據範圍內（日報為最近 3 個工作天，週報為該週）有 commit、journal、session 或 live 狀態變化時才列進報告，並依新證據更新狀態。沒有近期活動的不列進報告，改在報告後用一行「長期未動，要保留嗎：…」列出（最多 5 項），由 Miyago 決定。
    - 新事一條都不能漏：證據裡每一組 commit、每個 journal 標題、每個有結果的 session，都要對應到報告的一條，或在依據行說明排除的原因（太技術、個人專案）。報告寫完後先對一次這個覆蓋。
-   - 每一條要列進報告的項目都要求證，來源依序：當期證據（commit、journal、session）→ live 狀態 → `TODO.md` → 上一份報告。
+   - 狀態判定依序參考：當期證據（commit、journal、session、memory）→ live 狀態 → `TODO.md` → 上一份報告；後兩者只補預計日期，不補項目。
    - live 狀態只用唯讀查詢，例如 GitLab MCP 查 MR／issue 狀態、`argocd app list`、`kubectl get`、`gcloud ... list/describe`、`dig`，以及 repo 裡的實際設定（例如 appset 還有沒有 testing 元素）。
    - 「已完成」必須有 commit、MR 已合併或 live 狀態佐證；「預計日期」必須有出處（Miyago 的上一份報告、TODO、issue），沒有出處就用「（調查中）」，不自己推日期。
    - TODO 和 live 狀態衝突時，以 live 為準，報告照 live 寫，並把差異放進「更新 TODO.md」的提議。
