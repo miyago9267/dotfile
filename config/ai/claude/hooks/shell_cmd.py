@@ -9,8 +9,8 @@ effective(cmd) 回傳每個「實際執行的指令」的 argv（引號與反斜
 限制：變數展開、動態組字、alias 與 docker/ssh 等遠端包裝無法判斷；包在不透明執行（管線接 shell、ssh、
 python -c、npx、find -exec 等）裡又出現發版關鍵字時，一律當發版擋下（見 _opaque_reason）。
 
-CLI：python3 shell_cmd.py {release|gitadd|argv}，指令從 stdin 讀；release / gitadd 有問題時印出原因，
-沒有則無輸出；argv 印出 JSON（測試用）。內部出錯 exit 3，呼叫端應視為 deny。
+CLI：python3 shell_cmd.py {release|gitadd|argv|rm}，指令從 stdin 讀；release / gitadd 有問題時印出原因，
+沒有則無輸出；argv 印出 JSON（測試用），rm 印出每個 rm 呼叫的旗標與目標（destructive-guard 用）。內部出錯 exit 3，呼叫端應視為 deny。
 """
 
 from __future__ import annotations
@@ -212,8 +212,12 @@ def _base(w: str) -> str:
     return w.rsplit("/", 1)[-1] if "/" in w else w
 
 
+_XARGS: set[int] = set()  # 經過 xargs 前綴的 argv（id），只給 rm_calls 用
+
+
 def _unwrap(argv: list[str], depth: int) -> list[list[str]]:
     a = argv
+    via_xargs = False
     while a:
         w = a[0]
         b = _base(w)
@@ -221,6 +225,7 @@ def _unwrap(argv: list[str], depth: int) -> list[list[str]]:
             a = a[1:]
         elif b in WRAPPERS:
             takes, a = WRAPPERS[b], a[1:]
+            via_xargs = via_xargs or b == "xargs"
             while a and a[0].startswith("-"):
                 a = a[2:] if a[0] in takes else a[1:]
             if b == "timeout" and a:
@@ -230,6 +235,8 @@ def _unwrap(argv: list[str], depth: int) -> list[list[str]]:
     if not a:
         return []
     a = [_base(a[0])] + a[1:]
+    if via_xargs:
+        _XARGS.add(id(a))
     if depth < MAX_DEPTH:
         if a[0] in SHELLS:
             for k in range(1, len(a)):
@@ -518,6 +525,27 @@ def gitadd_reason(cmd: str) -> str | None:
     return None
 
 
+def rm_calls(cmd: str) -> list[dict]:
+    """每個 rm 呼叫：rec 是否遞迴（-r、-R、--recursive、合併短旗標）、xargs 是否由管線餵目標、targets 明確給的目標。"""
+    _XARGS.clear()
+    out = []
+    for argv in effective(cmd):
+        if argv[0] != "rm":
+            continue
+        rec, targets, opts = False, [], True
+        for w in argv[1:]:
+            if opts and w == "--":
+                opts = False
+            elif opts and w.startswith("--"):
+                rec = rec or w == "--recursive"
+            elif opts and w.startswith("-") and len(w) > 1:
+                rec = rec or "r" in w or "R" in w
+            else:
+                targets.append(w)
+        out.append({"rec": rec, "xargs": id(argv) in _XARGS, "targets": targets})
+    return out
+
+
 def main() -> None:
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     cmd = sys.stdin.read()
@@ -525,6 +553,9 @@ def main() -> None:
         r = release_reason(cmd)
     elif mode == "gitadd":
         r = gitadd_reason(cmd)
+    elif mode == "rm":
+        print(json.dumps(rm_calls(cmd), ensure_ascii=False))
+        return
     elif mode == "argv":
         print(json.dumps(effective(cmd), ensure_ascii=False))
         return

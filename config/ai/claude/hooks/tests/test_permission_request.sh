@@ -55,6 +55,9 @@ check release deny "$(bashp 'npm publish')" '阻塞'
 check gh_release deny "$(bashp 'gh release create v1')" '阻塞'
 check prod_kubectl deny "$(bashp 'kubectl --context prod-gke delete pod x')" '阻塞'
 check prod_namespace deny "$(bashp 'kubectl -n production apply -f x.yaml')" '阻塞'
+check prod_kubectl_gate deny "$(bashp 'kubectl --context prod-x delete pod a')" '阻塞'
+out=$(printf '%s' "$(bashp 'kubectl --context prod-x delete pod a')" | python3 "$HOOK" 2>/dev/null)
+case "$out" in *'阻塞：阻塞'*) bad "prod_kubectl_double_prefix $out" ;; esac
 check secret_read deny "$(bashp 'cat ~/.ssh/id_rsa')" '阻塞'
 check rm_outside deny "$(bashp "rm -rf $HOME/some-other-dir")" '阻塞'
 check rm_dotdot_defers none "$(bashp 'rm -rf ../elsewhere')"   # 我們的關卡放行（在暫存目錄），destructive-guard 會 deny，交回對話框

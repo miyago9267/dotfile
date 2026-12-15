@@ -295,6 +295,31 @@ run r36_home_var deny 'rm -rf $HOME' '字面路徑'
 run r36_home_braces deny 'rm -rf "${HOME}"' '字面路徑'
 run r36_root deny 'rm -rf /' '阻塞：'
 run r36_root_star deny 'rm -rf /*' '阻塞：'
+# --- rm 偵測補強：長旗標、大寫 R、絕對路徑、wrapper、bash -c、xargs、清空 temp 根目錄 ---
+run rm_long_flags deny 'rm --recursive --force ~/x' '阻塞：'
+run rm_capital_R deny 'rm -Rf ~/x' '阻塞：'
+run rm_split_r_R deny 'rm -r -R ~/x' '阻塞：'
+run rm_abs_path deny '/bin/rm -rf ~/x' '阻塞：'
+run rm_sh_c deny 'sh -c "rm -rf ~/x"' '阻塞：'
+run rm_bash_c deny "bash -c 'rm -rf ~/x'" '阻塞：'
+run rm_xargs_pipe deny 'echo ~ | xargs rm -rf' '字面路徑'
+run rm_env_prefix deny 'env rm -rf ~/x' '阻塞：'
+run rm_recursive_only deny 'rm -r ~/x' '阻塞：'
+run rm_tmp_root_star deny 'rm -rf /tmp/*' '阻塞：'
+run rm_private_tmp_star deny 'rm -rf /private/tmp/*' '阻塞：'
+run rm_tmp_var_star deny 'T=/tmp; rm -rf $T/*' '阻塞：'
+run rm_tmp_subdir_star none 'rm -rf /tmp/mydir/*'
+run rm_mktemp_star none 'T=$(mktemp -d); rm -rf "$T"/*'
+run rm_mktemp_quoted none 'T=$(mktemp -d); rm -rf "$T"'
+run rm_nonrecursive none 'rm file.txt'
+run rm_nonrecursive_force none 'rm -f file.txt'
+run rm_only_string none 'echo "rm -rf ~"'
+run rm_in_commit_msg none 'git commit -m "rm -rf ~ 說明"'
+n=$((n + 1))
+nopy=$(mktemp -d); for b in jq bash tr awk grep sed cat head git dirname; do ln -s "$(command -v $b)" "$nopy/$b"; done
+nopy_out=$(printf '%s' 'rm -rf ./dist' | jq -Rs '{tool_input:{command:.}}' | PATH="$nopy" bash "$HOOK" 2>/dev/null)
+rm -r "$nopy"
+[ "$(printf '%s' "$nopy_out" | jq -r '.hookSpecificOutput.permissionDecision')" = deny ] || { echo "FAIL rm_no_python out=$nopy_out"; fail=1; }
 # 目前 repo 內的絕對路徑
 n=$((n + 1))
 repo_out=$(printf '%s' 'rm -rf /Users/x/proj/build' | jq -Rs '{tool_input:{command:.},cwd:"/Users/x/proj"}' | bash "$HOOK" 2>/dev/null)

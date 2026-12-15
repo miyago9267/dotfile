@@ -251,7 +251,7 @@ def guard_verdict(outs: list[dict]) -> tuple[str, str]:
         if d and d != "allow":
             r = str(h.get("permissionDecisionReason") or "")
             if d == "deny" and re.match(r"\s*(阻塞：)?\s*(ops-write-guard|secret-guard)", r):
-                return "gate", r[:200]
+                return "gate", re.sub(r"^\s*阻塞：", "", r)[:200]
             return "defer", "guard %s：%s" % (d, r[:120])
         if o.get("decision") in ("block", "deny"):
             return "defer", "guard block：%s" % str(o.get("reason") or "")[:120]

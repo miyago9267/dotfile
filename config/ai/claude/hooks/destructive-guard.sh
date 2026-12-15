@@ -290,6 +290,8 @@ _dg_has_dd() { [[ "/$1/" == */../* ]]; }
 _dg_classify() { # 路徑 [exact]：第二個參數非空時 temp 目錄本身也算安全（cd 用）
   local p=$1 t
   _dg_r=gate
+  # 清空整個 temp 根目錄（/tmp/*、/tmp/.* 等）不算安全
+  [[ $p =~ ^(/tmp|/private/tmp|/var/folders|\$TMPDIR|\$\{TMPDIR\})/+[*?.]*[*?][*?.]*$ ]] && return 0
   case $p in
     /tmp/?*|/private/tmp/?*|/var/folders/?*|'$TMPDIR'/?*|'${TMPDIR}'/?*)
       _dg_has_dd "$p" || _dg_r=ok; return 0 ;;
@@ -360,7 +362,24 @@ _dg_resolve() { # token [exact]
   _dg_classify "$tk" "${2:-}"
 }
 
-if printf '%s' "$cmd" | grep -qE "${sep}rm[[:space:]]+(-[a-zA-Z]*r[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*r|-r[[:space:]]+-f|-f[[:space:]]+-r)"; then
+_dg_py=${BASH_SOURCE[0]%/*}/shell_cmd.py
+[[ ${BASH_SOURCE[0]} == */* ]] || _dg_py=./shell_cmd.py
+_rmq=$(printf '%s' "$cmd" | tr -d "'\"\\\\\n")
+rmjson=""; rm_fail=0
+if [[ $_rmq =~ (^|[^A-Za-z0-9_])rm([^A-Za-z0-9_]|$) ]]; then
+  # 解析交給 shell_cmd.py（wrapper 前綴、路徑、bash -c、$( )、xargs）；解析不了就當成危險
+  if command -v python3 >/dev/null 2>&1 && [ -f "$_dg_py" ] && rmjson=$(printf '%s' "$cmd" | python3 "$_dg_py" rm 2>/dev/null); then
+    rmjson=$(printf '%s' "$rmjson" | jq -c '[.[] | select(.rec)]' 2>/dev/null) || rm_fail=1
+  else
+    rm_fail=1
+  fi
+fi
+if [ $rm_fail = 1 ]; then
+  jq -n --arg r "destructive-guard：無法解析含 rm 的指令（python3 或 shell_cmd.py 不可用），無法確認不是 rm -r，已擋下。請改用 python3 可用的環境，或把它記成「阻塞：無法確認 rm 目標」並繼續做其他範圍內的事。" \
+    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
+  exit 0
+fi
+if [ -n "$rmjson" ] && [ "$rmjson" != "[]" ]; then
   _dg_assign
   # cd 到專案與 temp 之外時，後面的相對路徑不再代表專案內
   cdbad=0
@@ -369,8 +388,9 @@ if printf '%s' "$cmd" | grep -qE "${sep}rm[[:space:]]+(-[a-zA-Z]*r[a-zA-Z]*f|-[a
     t=${t//\"/}; t=${t//\'/}
     _dg_resolve "$t" exact; [ "$_dg_r" = ok ] || cdbad=1
   done < <(printf '%s' "$cmd" | grep -oE "${sep}cd[[:space:]]+[^;&|[:space:]]+" | sed -E 's/^[^c]*cd[[:space:]]+//' || true)
-  targets=$(printf '%s' "$cmd" | grep -oE "${sep}rm[[:space:]]+[^;&|]*" | sed -E 's/^[^r]*rm[[:space:]]+//' | tr ' ' '\n' | grep -vE '^-|^$|^[0-9]*[<>]' || true)
+  targets=$(printf '%s' "$rmjson" | jq -r '.[].targets[]' | grep -vE '^$|^[0-9]*[<>]' || true)
   g_gate=""; g_rel=""; g_unres=""
+  [ "$(printf '%s' "$rmjson" | jq 'any(.[]; .xargs)')" = true ] && g_unres=" <xargs 管線給的目標>"
   while IFS= read -r t; do
     [ -z "$t" ] && continue
     t=${t//\"/}; t=${t//\'/}

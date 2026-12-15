@@ -94,9 +94,24 @@ r rel_opaque_pipe deny 'echo "npm publish" | bash'
 r rel_opaque_ssh deny 'ssh h "npm publish"'
 r rel_commit_msg none 'git commit -m "npm publish | bash"'
 r rel_find_exec_plain none 'find . -exec ls {} +'
+# rm 模式：遞迴旗標、目標與 xargs 標記
+m() { # name command expected-json
+  n=$((n + 1))
+  got=$(printf '%s' "$2" | python3 "$HELPER" rm 2>/dev/null | jq -c .)
+  [ "$got" = "$3" ] || { echo "FAIL $1 got=$got want=$3"; fail=1; }
+}
+m rm_short 'rm -rf a b' '[{"rec":true,"xargs":false,"targets":["a","b"]}]'
+m rm_long 'rm --recursive --force a' '[{"rec":true,"xargs":false,"targets":["a"]}]'
+m rm_capital_split 'rm -r -R a' '[{"rec":true,"xargs":false,"targets":["a"]}]'
+m rm_plain 'rm a' '[{"rec":false,"xargs":false,"targets":["a"]}]'
+m rm_dashdash 'rm -- -r' '[{"rec":false,"xargs":false,"targets":["-r"]}]'
+m rm_wrapped '/bin/rm -rf a; env rm -r b' '[{"rec":true,"xargs":false,"targets":["a"]},{"rec":true,"xargs":false,"targets":["b"]}]'
+m rm_shell_c 'bash -c "rm -rf a"' '[{"rec":true,"xargs":false,"targets":["a"]}]'
+m rm_xargs 'ls | xargs rm -rf' '[{"rec":true,"xargs":true,"targets":[]}]'
+m rm_string_only 'echo "rm -rf a"' '[]'
 # 病態輸入：2500 個 "\ "，解析與比對要在 3000 毫秒內
 ms() { python3 -c 'import time;print(int(time.time()*1000))'; }
-for m in release gitadd argv; do
+for m in release gitadd argv rm; do
   n=$((n + 1)); s0=$(ms)
   printf 'echo %s' "$(printf '\\ %.0s' $(seq 2500))" | python3 "$HELPER" $m >/dev/null 2>&1
   el=$(($(ms) - s0)); [ "$el" -lt 3000 ] || { echo "FAIL pathological_py $m 耗時 ${el} 毫秒"; fail=1; }
