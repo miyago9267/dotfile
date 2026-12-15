@@ -1,27 +1,27 @@
 ---
-name: standup
+name: today
 description: >-
   整理站立會議或週會報告：回溯最近幾個工作天在 ITRD 做的工作，依類別整理，
   延續既有議題產出今日待辦。觸發：站立會議、standup、站會、早會報告、週報、週會、
-  上週、我昨天做了什麼、今天要報什麼、/standup
+  上週、我昨天做了什麼、今天要報什麼、/today
 when_to_use: "Miyago 要準備站立會議或週會報告，或想回顧最近幾個工作天的 ITRD 工作並排今日待辦時。"
-tags: [standup, sre, itrd, daily, report]
+tags: [today, standup, sre, itrd, daily, report]
 effort: low
 shell: required
 runtime-scope: shared-core
 user-invocable: true
 ---
 
-# standup
+# today
 
 把最近幾個工作天的 ITRD 工作證據，整理成一份能直接念的站會或週會報告。
 範圍只含 ITRD 工程事項：基建類（Infra、Security、Perf、Fixing、Billing）與專案類（PMS、NEW_PMS、DQOP、dq-line、RMS 等）。個人 side project、forks、AI 工具不算。
 
 ## 參數
 
-- `/standup`：回溯 3 個工作天（週一自動跨週末）
-- `/standup 5`：回溯 5 個工作天
-- `/standup 週報`，或口頭說「週報」「週會」「上週」：週報模式，範圍是上一個週一到週五，以實際日曆計算。例如今天是週一 11/16，範圍就是 11/09(一)–11/13(五)。
+- `/today`：回溯 3 個工作天（週一自動跨週末）
+- `/today 5`：回溯 5 個工作天
+- `/today 週報`，或口頭說「週報」「週會」「上週」：週報模式，範圍是上一個週一到週五，以實際日曆計算。例如今天是週一 11/16，範圍就是 11/09(一)–11/13(五)。
 - Miyago 口頭補充的事（會議、支援、口頭需求）直接併入，不必有 commit
 
 ## 流程
@@ -29,7 +29,7 @@ user-invocable: true
 1. 收證據（read-only）：
 
    ```bash
-   python3 ~/.claude/skills/standup/scripts/collect.py --days 3
+   python3 ~/.claude/skills/today/scripts/collect.py --days 3
    ```
 
    週報模式時，取足以涵蓋上週一的天數，再自行依日期過濾到上週一至週五（collect.py 只支援 `--days`）。
@@ -43,7 +43,7 @@ user-invocable: true
 
 2. 求證（報告前必做）：
 
-   - 先找上一份報告當基準：跑 `python3 ~/.claude/skills/standup/scripts/collect.py --last-report`，取 Miyago 自己貼出的最近一份報告。assistant 產出的草稿不算基準：Miyago 貼出時刪掉的項目視為已放棄，不要再加回來。
+   - 先找上一份報告當基準：跑 `python3 ~/.claude/skills/today/scripts/collect.py --last-report`，取 Miyago 自己貼出的最近一份報告。assistant 產出的草稿不算基準：Miyago 貼出時刪掉的項目視為已放棄，不要再加回來。
    - 延續要有近期活動：上一份報告或 TODO 裡未完成的項目，只有在證據範圍內（日報為最近 3 個工作天，週報為該週）有 commit、journal、session 或 live 狀態變化時才列進報告，並依新證據更新狀態。沒有近期活動的不列進報告，改在報告後用一行「長期未動，要保留嗎：…」列出（最多 5 項），由 Miyago 決定。
    - 新事一條都不能漏：證據裡每一組 commit、每個 journal 標題、每個有結果的 session，都要對應到報告的一條，或在依據行說明排除的原因（太技術、個人專案）。報告寫完後先對一次這個覆蓋。
    - 每一條要列進報告的項目都要求證，來源依序：當期證據（commit、journal、session）→ live 狀態 → `TODO.md` → 上一份報告。
