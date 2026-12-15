@@ -1,34 +1,23 @@
 #!/usr/bin/env bash
+# git add 的兩條規則：不准 stage 全部（. / -A / --all / -u），也不准 stage 或 commit .ai/。
+# 判斷交給 shell_cmd.py：略過 heredoc 與引號內文字、前綴與 bash -c，追蹤 cd .ai 與 git -C .ai，
+# .ai 的 glob 寫法（.a?）也算。沒有 python3 或 helper 出錯時 deny。
 
-# 回傳 0 表示某段 git add / git commit 的路徑參數指到 .ai/（commit 先去掉引號內的訊息再看）
-git_stages_ai_dir() {
-  local seg verb rest t re='[[:space:]]git([[:space:]]+(-C|-c)[[:space:]]+[^[:space:]]+)*[[:space:]]+(add|commit)([[:space:]]|$)'
-  set -f
-  while IFS= read -r seg; do
-    seg=" $seg"
-    [[ $seg =~ $re ]] || continue
-    verb=${BASH_REMATCH[3]}
-    rest=${seg#*"${BASH_REMATCH[0]}"}
-    if [ "$verb" = commit ]; then
-      rest=$(printf '%s' "$rest" | sed -E "s/\"[^\"]*\"//g; s/'[^']*'//g")
-    fi
-    for t in $rest; do
-      t=${t//[\"\']/}
-      [[ $t =~ (^|/)\.ai(/|$) ]] && return 0
-    done
-  done < <(printf '%s\n' "$cmd" | tr ';&|' '\n\n\n')
-  return 1
-}
+_GITADD_PY=${BASH_SOURCE[0]%/*}/shell_cmd.py
+[[ ${BASH_SOURCE[0]} == */* ]] || _GITADD_PY=./shell_cmd.py
 
 guard_git_add() {
   set -uo pipefail
-  [[ $cmd =~ git([[:space:]]+(-C|-c)[[:space:]]+[^[:space:]]+)*[[:space:]]+(add|commit) ]] || exit 0
-  local reason
-  if printf '%s\n' "$cmd" | grep -Eq '(^|[;&|[:space:]])git[[:space:]]+add([[:space:]]+--)?[[:space:]]+(\.|-A)([[:space:];&|]|$)'; then
-    reason="use explicit paths instead of git add . or git add -A"
-  elif git_stages_ai_dir; then
-    reason=".ai/ is gitignored session state and must not be staged or committed"
+  [[ $cmd == *git* && ( $cmd == *add* || $cmd == *commit* ) ]] || exit 0
+  local reason rc=0
+  if command -v python3 >/dev/null 2>&1; then
+    reason=$(printf '%s' "$cmd" | python3 "$_GITADD_PY" gitadd 2>/dev/null) || rc=$?
   else
+    rc=127
+  fi
+  if [ $rc -ne 0 ]; then
+    reason="cannot parse the command (python3 or shell_cmd.py unavailable)"
+  elif [ -z "$reason" ]; then
     exit 0
   fi
   jq -n --arg r "git add guard: $reason" '{

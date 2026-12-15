@@ -1,32 +1,34 @@
 #!/usr/bin/env bash
-# 發版類指令（gh release create、npm|pnpm|bun|cargo publish、twine upload、git push --tags）一律 deny。
+# 發版類指令（gh release create、gh api releases POST、npm|pnpm|yarn|bun|cargo publish、twine upload、
+# git push --tags / --mirror）一律 deny。
 # 規格原本寫 ask，但 bypassPermissions 下 ask 會被略過（Claude Code 2.1.281 實測），所以用 deny，
-# 訊息要求使用者自己執行或明確授權。先去掉 heredoc 內文與引號內文字，避免訊息或文件提到指令就被擋。
+# 訊息要求使用者自己執行或明確授權。判斷交給 shell_cmd.py：它會略過 heredoc 與引號內文字、
+# 前綴（env、time、nohup、xargs 等）、絕對路徑，並展開 bash -c、$( )。沒有 python3 或 helper 出錯時 deny。
+
+_RELEASE_PY=${BASH_SOURCE[0]%/*}/shell_cmd.py
+[[ ${BASH_SOURCE[0]} == */* ]] || _RELEASE_PY=./shell_cmd.py
 
 guard_release() {
   set -uo pipefail
-  [[ $cmd == *release* || $cmd == *publish* || $cmd == *twine* || $cmd == *--tags* ]] || exit 0
-  local flat
-  flat=$(printf '%s\n' "$cmd" | awk '
-    skip != "" { t = $0; sub(/^[ \t]+/, "", t); if (t == skip || $0 == skip) skip = ""; next }
-    {
-      print
-      if (match($0, /<<-?[ \t]*["\x27]?[A-Za-z_][A-Za-z_0-9]*/)) {
-        d = substr($0, RSTART, RLENGTH); sub(/^<<-?[ \t]*["\x27]?/, "", d); skip = d
-      }
-    }' | tr '\n' ';' | sed -E "s/\"[^\"]*\"//g; s/'[^']*'//g")
-  local b='(^|[;&|(])[[:space:]]*'
-  local g='git([[:space:]]+(-C|-c)[[:space:]]+[^[:space:]]+)*'
-  if printf '%s\n' "$flat" | grep -Eq "${b}(gh[[:space:]]+release[[:space:]]+create|(npm|pnpm|bun|cargo)[[:space:]]+publish|twine[[:space:]]+upload)([[:space:]]|;|\$)" \
-    || printf '%s\n' "$flat" | grep -Eq "${b}${g}[[:space:]]+push([[:space:]][^;&|]*)?[[:space:]]--tags([[:space:]]|;|\$)"; then
-    jq -n '{
-      "hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "deny",
-        "permissionDecisionReason": "release guard: 發版指令（release / publish / push --tags）不由 agent 執行。請使用者自己執行，或由使用者明確授權後再做"
-      }
-    }'
+  [[ $cmd == *release* || $cmd == *publish* || $cmd == *twine* || $cmd == *--tags* || $cmd == *--mirror* ]] || exit 0
+  local why rc=0
+  if command -v python3 >/dev/null 2>&1; then
+    why=$(printf '%s' "$cmd" | python3 "$_RELEASE_PY" release 2>/dev/null) || rc=$?
+  else
+    rc=127
   fi
+  if [ $rc -ne 0 ]; then
+    why="無法解析指令（python3 或 shell_cmd.py 不可用）"
+  elif [ -z "$why" ]; then
+    exit 0
+  fi
+  jq -n --arg w "$why" '{
+    "hookSpecificOutput": {
+      "hookEventName": "PreToolUse",
+      "permissionDecision": "deny",
+      "permissionDecisionReason": ("release guard: 發版指令（" + $w + "）不由 agent 執行。請使用者自己執行，或由使用者明確授權後再做")
+    }
+  }'
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

@@ -30,6 +30,17 @@ run codex none '{"subagent_type":"codex","prompt":"x"}'
 run no_subagent none '{"prompt":"x"}'
 run bare_lookalike none '{"subagent_type":"executor-helper","prompt":"x"}'
 
+# 大小寫與前後空白
+run case_upper_bare deny '{"subagent_type":"Executor","prompt":"x"}'
+run case_mixed_bare deny '{"subagent_type":"Plan-Critic","prompt":"x"}'
+run space_leading deny '{"subagent_type":" Executor","prompt":"x"}'
+run space_trailing deny '{"subagent_type":"scout ","prompt":"x"}'
+run tab_newline deny '{"subagent_type":"\tVERIFIER\n","prompt":"x"}'
+run case_upper_shoal_model deny '{"subagent_type":"SHOAL:executor","model":"opus","prompt":"x"}'
+run case_shoal_space_model deny '{"subagent_type":" Shoal:Scout ","model":"haiku","prompt":"x"}'
+run case_upper_shoal_plain none '{"subagent_type":"SHOAL:executor","prompt":"x"}'
+run case_lookalike none '{"subagent_type":"Executor-Helper","prompt":"x"}'
+
 n=$((n + 1))
 out=$(printf 'not json' | python3 "$HOOK" 2>/dev/null); rc=$?
 { [ -z "$out" ] && [ $rc = 0 ]; } || { echo "FAIL bad_json rc=$rc out=$out"; fail=1; }

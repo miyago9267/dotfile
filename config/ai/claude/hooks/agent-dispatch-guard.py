@@ -17,7 +17,7 @@ BARE_ROLES = {
 
 
 def verdict(tool_input: dict) -> str | None:
-    sub = str(tool_input.get("subagent_type") or "").strip()
+    sub = str(tool_input.get("subagent_type") or "").strip().lower()
     if sub in BARE_ROLES:
         return f"裸名 role「{sub}」不能直接派工，請改用 shoal:{sub}。"
     if sub.startswith("shoal:") and str(tool_input.get("model") or "").strip():
