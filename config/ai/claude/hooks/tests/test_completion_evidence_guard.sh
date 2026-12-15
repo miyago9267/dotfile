@@ -75,7 +75,9 @@ mk only_md U "E:/r/a.md" "W:/r/b.txt"
 run only_md_txt pass only_md.jsonl "$DONE"
 run reentry pass edit_sh.jsonl "$DONE" 1
 run blocked_prefix pass edit_sh.jsonl "阻塞：沒有可跑的測試環境，只能手動驗證。"
-run blocked_bold pass edit_sh.jsonl "**阻塞：** 缺憑證。"
+run blocked_bold pass edit_sh.jsonl "**阻塞：** 缺憑證，無法登入。"
+run blocked_reason_too_short block edit_sh.jsonl "阻塞：缺憑證"
+run blocked_empty_reason block edit_sh.jsonl "阻塞："
 mk verifier_agent U "E:/r/a.sh" "A:shoal:verifier"
 run verifier_after_edit pass verifier_agent.jsonl "$DONE"
 mk watcher_agent U "W:/r/a.py" "A:shoal:watcher"
@@ -102,5 +104,12 @@ mk benign U "E:/r/a.sh" "B:git status"
 run git_status_is_not_verify block benign.jsonl "$DONE"
 
 printf 'not json' | python3 "$HOOK" >/dev/null 2>&1 || { echo "FAIL bad_json"; fail=1; }
-printf '{"stop_hook_active":false}' | python3 "$HOOK" >/dev/null 2>&1 || { echo "FAIL no_transcript"; fail=1; }
+# R3：讀不到 transcript 擋一次，重試（stop_hook_active）放行
+inv() { # transcript路徑 訊息 re-entry(0|1) → exit code
+  python3 -c 'import json,sys; print(json.dumps({"transcript_path":sys.argv[1],"last_assistant_message":sys.argv[2],"stop_hook_active":sys.argv[3]=="1"},ensure_ascii=False))' "$1" "$2" "$3" | python3 "$HOOK" >/dev/null 2>&1; echo $?
+}
+[ "$(printf '{"stop_hook_active":false}' | python3 "$HOOK" >/dev/null 2>&1; echo $?)" = 2 ] || { echo "FAIL no_transcript_path_block"; fail=1; }
+[ "$(inv "$T/missing.jsonl" "完成" 0)" = 2 ] || { echo "FAIL missing_transcript_block"; fail=1; }
+[ "$(inv "$T/missing.jsonl" "完成" 1)" = 0 ] || { echo "FAIL missing_transcript_retry_pass"; fail=1; }
+[ "$(inv "$T/missing.jsonl" "阻塞：沒有可跑的測試環境" 0)" = 0 ] || { echo "FAIL missing_transcript_blocked_prefix_pass"; fail=1; }
 [ $fail = 0 ] && echo "all passed"; exit $fail

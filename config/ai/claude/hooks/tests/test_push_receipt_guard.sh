@@ -114,4 +114,31 @@ newrepo rs; echo b >> a.sh
 PATH="$SHIM:$PATH" trk pre s1 "$R" "bash tests/t.sh"; PATH="$SHIM:$PATH" trk post s1 "$R" "bash tests/t.sh"; commit a.sh
 quiet "$R" "git push"; ck status_fail_receipt_allow $?
 
+# 20 R2：repo 內出錯一律 deny，非 repo 放行
+newrepo rerr; echo b >> a.sh; commit a.sh
+SLOW="$T/slow"; mkdir -p "$SLOW"; printf '#!/bin/sh\nsleep 3\n' > "$SLOW/git"; chmod +x "$SLOW/git"
+slow_guard() { # cwd command → stdout；git 全部卡住，預算縮成 1 秒
+  python3 -c 'import json,sys; print(json.dumps({"session_id":"S","cwd":sys.argv[1],"tool_input":{"command":sys.argv[2]}}))' "$1" "$2" | PATH="$SLOW:$PATH" PUSH_GUARD_BUDGET=1 python3 "$GRD"
+}
+slow_guard "$T/rerr" "git push" | grep -q '"deny"'; ck git_timeout_in_repo_deny $?
+# git 全卡住時無法確認是不是 repo：算在 repo 裡（deny）；這裡只確認非 push 指令不受影響
+[ -z "$(slow_guard "$T/rerr" "git status")" ]; ck git_timeout_non_push_quiet $?
+# 收據檔讀不到（非 UTF-8）→ deny，即使內容其實已驗證
+newrepo rbad; echo b >> a.sh; verify "$R"; commit a.sh
+python3 - "$R" <<'PY'
+import hashlib, os, subprocess, sys
+r = sys.argv[1]
+common = os.path.realpath(os.path.join(r, subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=r, capture_output=True, text=True).stdout.strip()))
+f = os.path.join(os.environ["RECEIPT_STATE"], hashlib.sha1(common.encode()).hexdigest()[:16] + ".jsonl")
+with open(f, "ab") as fh:
+    fh.write(b"\xff\xfe\n")
+PY
+denied "$R" "git push"; ck unreadable_receipt_deny $?
+# payload 壞掉且 cwd 在 repo 內 → deny；在非 repo → 放行
+(cd "$T/rerr" && printf 'not json' | python3 "$GRD" | grep -q '"deny"'); ck bad_payload_in_repo_deny $?
+(cd "$OUT" && [ -z "$(printf 'not json' | python3 "$GRD")" ]); ck bad_payload_non_repo_allow $?
+# 沒有 HEAD 的新 repo 放行
+mkdir -p "$T/empty" && git -C "$T/empty" init -q -b main
+quiet "$T/empty" "git push"; ck no_head_allow $?
+
 [ $fail = 0 ] && echo "all passed"; exit $fail

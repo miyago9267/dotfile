@@ -25,5 +25,13 @@ run goal_met pass met.jsonl "下一步：告訴我要不要繼續？"
 run goal_cleared pass clear.jsonl "要我繼續嗎？"
 run no_goal pass none.jsonl "要我繼續嗎？"
 run reentry pass goal.jsonl "要我繼續嗎？" 1
+run blocked_reason_too_short block goal.jsonl "阻塞：缺憑證？"
+run blocked_midtext_long_reason pass goal.jsonl "前面說明。
+阻塞：TypeSafe API key 過期，要你重新登入。"
+# R3：transcript 讀不到擋一次，重試放行
+out=$(python3 -c 'import json,sys; print(json.dumps({"transcript_path":sys.argv[1],"last_assistant_message":"測試都過了。"}))' "$T/missing.jsonl" | python3 "$HOOK" 2>&1 >/dev/null); rc=$?
+{ [ $rc = 2 ] && echo "$out" | grep -q '讀不到 transcript'; } || { echo "FAIL missing_transcript rc=$rc"; fail=1; }
+run missing_transcript_retry pass missing.jsonl "測試都過了。" 1
+run missing_transcript_blocked_prefix pass missing.jsonl "阻塞：TypeSafe API key 過期，要你重新登入。"
 printf 'not json' | python3 "$HOOK" >/dev/null 2>&1 || { echo "FAIL bad_json"; fail=1; }
 [ $fail = 0 ] && echo "all passed"; exit $fail

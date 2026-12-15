@@ -67,8 +67,35 @@ run cat_file none 'cat AI-assisted.md'
 run push_with_text none 'git push origin main # Co-Authored-By: bot'
 # GAP: git 全域參數（-C）插在 commit 前面時比對不到，attribution 放行
 run commit_with_dash_C none 'git -C repo commit -m "x Co-Authored-By: bot"'
-# GAP: attribution 來自 -F / --template 檔案內容，hook 看不到
-run commit_from_file none 'git commit -F msg.txt'
+run commit_from_missing_file none 'git commit -F /nonexistent/msg.txt'
+
+# --- R4：-F / --file 訊息檔會被掃描（測試檔一律放 mktemp）---
+TMP=$(mktemp -d) || exit 1
+trap 'rm -rf "$TMP"' EXIT
+printf 'feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n' > "$TMP/bad.txt"
+printf 'feat: x\n\nAI-assisted refactor\n' > "$TMP/bad2.txt"
+printf 'fix: handle empty input\n\nBody.\n' > "$TMP/good.txt"
+runf() { # name expect command（payload 帶 cwd=$TMP）
+  n=$((n + 1))
+  out=$(printf '%s' "$3" | jq -Rs --arg cwd "$TMP" '{tool_input:{command:.},cwd:$cwd}' | bash "$HOOK" 2>/dev/null); rc=$?
+  dec=$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // empty' 2>/dev/null)
+  ok=0
+  if [ "$2" = none ]; then [ -z "$out" ] && ok=1; else [ "$dec" = "$2" ] && ok=1; fi
+  [ $rc = 0 ] || ok=0
+  [ $ok = 1 ] || { echo "FAIL $1 expect=$2 rc=$rc dec=$dec out=$out"; fail=1; }
+}
+runf file_short_abs deny "git commit -F $TMP/bad.txt"
+runf file_short_attached deny "git commit -F$TMP/bad.txt"
+runf file_long_space deny "git commit --file $TMP/bad2.txt"
+runf file_long_equals deny "git commit --file=$TMP/bad.txt"
+runf file_quoted deny "git commit -F \"$TMP/bad.txt\""
+runf file_relative_cwd deny "git commit -F bad.txt"
+runf file_after_and deny "git add a.txt && git commit -a -F $TMP/bad.txt"
+runf file_clean none "git commit -F $TMP/good.txt"
+runf file_clean_relative none "git commit --file good.txt"
+runf file_stdin none "git commit -F -"
+runf file_missing none "git commit -F $TMP/none.txt"
+runf grep_F_not_commit none "git log -F $TMP/bad.txt"
 
 # --- 空輸入 ---
 run empty_command none ''

@@ -60,6 +60,22 @@ run add_dash_C none 'git -C repo add .'
 run add_force_dot none 'git add -f .'
 run add_update_dot none 'git add -u .'
 
+# --- R9：.ai/ 不得 stage / commit ---
+run ai_add_dir deny 'git add .ai/'
+run ai_add_file deny 'git add .ai/CURRENT.md'
+run ai_add_force deny 'git add -f .ai/HANDOFF.md'
+run ai_add_abs deny 'git add /Users/x/proj/.ai/lessons.md'
+run ai_add_after_and deny 'cd r && git add src/a.ts .ai/x'
+run ai_add_quoted deny 'git add ".ai/CURRENT.md"'
+run ai_add_dash_C deny 'git -C repo add .ai'
+run ai_commit_pathspec deny 'git commit -m "x" -- .ai/CURRENT.md'
+run ai_add_bare_dir deny 'git add .ai'
+run ai_commit_message_mention none 'git commit -m "docs: .ai/ 不進版控"'
+run ai_add_lookalike none 'git add src/.air/x.ts docs/foo.ai README.ai.md'
+run ai_add_normal none 'git add src/ai/model.ts'
+run ai_status none 'git status .ai/'
+run ai_diff none 'git diff -- .ai/CURRENT.md'
+
 # --- 空輸入 ---
 run empty_command none ''
 for raw in '{"tool_input":{}}' 'not json'; do # stdin 不是預期格式：無輸出、exit 0

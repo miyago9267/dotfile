@@ -284,9 +284,9 @@
    "id": "AG-032",
    "file": "config/ai/AGENTS.md",
    "text_sha": "9c73ea400e13",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/release-guard.sh",
+   "test": "config/ai/claude/hooks/tests/test_release_guard.sh",
    "origin": "該自己做的事丟回 Miyago，或不該問卻問"
   },
   {
@@ -527,9 +527,9 @@
    "id": "CL-010",
    "file": "config/ai/claude/AGENTS.md",
    "text_sha": "a84b795b9a46",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/agent-dispatch-guard.py",
+   "test": "config/ai/claude/hooks/tests/test_agent_dispatch_guard.sh",
    "origin": "派工、審查關卡與 role 邊界失守"
   },
   {
@@ -545,9 +545,9 @@
    "id": "CL-012",
    "file": "config/ai/claude/AGENTS.md",
    "text_sha": "30e7c5564024",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/agent-dispatch-guard.py",
+   "test": "config/ai/claude/hooks/tests/test_agent_dispatch_guard.sh",
    "origin": "派工、審查關卡與 role 邊界失守"
   },
   {
@@ -626,9 +626,9 @@
    "id": "CL-021",
    "file": "config/ai/claude/AGENTS.md",
    "text_sha": "8d5d2f3f416c",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/git-add-guard.sh",
+   "test": "config/ai/claude/hooks/tests/test_git_add_guard.sh",
    "origin": "session 記錄與 commit 順序錯亂"
   },
   {
@@ -1390,14 +1390,14 @@
    "path": "config/ai/claude/hooks/git-add-guard.sh",
    "layer": "block",
    "test": "config/ai/claude/hooks/tests/test_git_add_guard.sh",
-   "origin": "git add . / -A 夾帶無關檔案"
+   "origin": "git add . / -A 夾帶無關檔案，或 stage / commit .ai/"
   },
   {
    "id": "HK-004",
    "path": "config/ai/claude/hooks/commit-attribution-guard.sh",
    "layer": "block",
    "test": "config/ai/claude/hooks/tests/test_commit_attribution_guard.sh",
-   "origin": "commit message 帶 AI attribution"
+   "origin": "commit message（含 -F / --file 訊息檔）帶 AI attribution"
   },
   {
    "id": "HK-005",
@@ -1608,6 +1608,20 @@
    "layer": "block",
    "test": "config/ai/claude/hooks/tests/test_push_receipt_guard.sh",
    "origin": "推送或開 PR 的內容沒有在同樣內容上成功驗證過"
+  },
+  {
+   "id": "HK-035",
+   "path": "config/ai/claude/hooks/agent-dispatch-guard.py",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_agent_dispatch_guard.sh",
+   "origin": "shoal role 用裸名派工，或 shoal:* 指定 model"
+  },
+  {
+   "id": "HK-036",
+   "path": "config/ai/claude/hooks/release-guard.sh",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_release_guard.sh",
+   "origin": "agent 自行執行發版指令（release、publish、push --tags）"
   }
  ]
 }

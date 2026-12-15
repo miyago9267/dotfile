@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# PreToolUse(Bash) dispatcher：一個 bash process 依序跑七個 guard，取代六個獨立 hook（slack-zh 為新增）。
+# PreToolUse(Bash) dispatcher：一個 bash process 依序跑八個 guard，取代六個獨立 hook（slack-zh 為新增）。
 # 每個 guard 是各自檔案裡的函式（檔案單獨執行時行為不變），在 subshell 內執行（fork，不另開 bash）。
 # 原本六個 hook 平行執行、由 Claude 合併結果；這裡用同樣的優先序：
-#   deny > ask > allow；同級取檔案順序第一個（auto-yes, git-add, commit-attribution, ops-write, destructive, secret, slack-zh）。
+#   deny > ask > allow；同級取檔案順序第一個（auto-yes, git-add, commit-attribution, ops-write, destructive, secret, slack-zh, release）。
 #   auto-yes 的 updatedInput 與 ops-write 的 systemMessage 與決定無關，會併入最後輸出。
 set -u
-command -v jq >/dev/null 2>&1 || exit 0
+if ! command -v jq >/dev/null 2>&1; then
+  # 沒有 jq 就無法判斷任何指令，fail closed；不能呼叫外部指令，JSON 用 printf 手寫
+  printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"pre-bash guard: 找不到 jq，無法檢查指令，一律擋下。請先安裝 jq 或修好 PATH"}}'
+  exit 0
+fi
 D=${BASH_SOURCE[0]}; case $D in */*) D=${D%/*} ;; *) D=. ;; esac
 input=$(cat)
 eval "$(printf '%s' "$input" | jq -r '"cmd=\(.tool_input.command // "" | @sh)\ncwd=\(.cwd // "" | @sh)"' 2>/dev/null)"
@@ -21,6 +25,7 @@ INPUT=$input CMD=$cmd
 . "$D/destructive-guard.sh"
 . "$D/secret-guard.sh"
 . "$D/slack-zh-guard.sh"
+. "$D/release-guard.sh"
 
 deny="" ask="" allow="" upd="" msgs=""
 collect() { # output
@@ -41,6 +46,7 @@ collect "$(guard_ops_write)"
 collect "$(guard_destructive)"
 collect "$(guard_secret)"
 collect "$(guard_slack_zh)"
+collect "$(guard_release)"
 
 win=${deny:-${ask:-$allow}}
 if [ -z "$win" ]; then

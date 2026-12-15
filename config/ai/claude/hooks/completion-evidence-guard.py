@@ -11,7 +11,8 @@ Bash 改檔不解析指令：bash-write-tracker.py 比對 Bash 前後的 git 工
 <state>/<session_id>/writes.jsonl，tool_use_id 對得上的 Bash 呼叫算改檔事件（路徑全是 .md/.txt 不算；
 該 Bash 本身符合 VERIFY_CMD 時以驗證優先）。
 最後一次改檔晚於最後一次驗證（或沒有驗證）→ exit 2。只改 .md / .txt 的回合放行。
-re-entry、解析失敗、沒有 transcript 一律放行（fail open）。
+re-entry（stop_hook_active）放行；回覆以「阻塞：」加至少 6 個字的原因開頭放行。
+transcript 讀不到或解析出錯時擋一次，說明無法驗證（fail closed）；重試時 re-entry 放行。stdin 本身壞掉無從判斷是否 re-entry，放行。
 """
 from __future__ import annotations
 
@@ -88,7 +89,7 @@ def verify_offset(cmd: str) -> int | None:
 
 NOTIFY_STATUS = re.compile(r"<status>\s*completed\s*</status>")
 NOTIFY_WRITER = re.compile(r'<summary>\s*Agent\s+"(\[(?:fast|complex|rigorous):.*)"[^"]*</summary>', re.S)
-BLOCKED = re.compile(r"\A\s*\**阻塞[:：]")
+BLOCKED = re.compile(r"\A\s*\**阻塞[:：][\s*]*\S[^\n]{5,}")
 
 
 def real_user(entry: dict) -> bool:
@@ -205,20 +206,31 @@ def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None) 
     return last_edit, last_verify, targets, bool(targets)
 
 
+def cannot_verify(why: str) -> None:
+    sys.stderr.write(
+        f"completion-evidence-guard 讀不到或解析不了本回合的 transcript（{why}），無法確認改過的程式檔有沒有驗證。\n"
+        "請確認改檔之後有跑過驗證並在回覆說明；真的做不到就用「阻塞：<確切原因>」開頭再停。這個提醒只擋一次，重試會放行。\n"
+    )
+    sys.exit(2)
+
+
 def main() -> None:
     try:
         payload = json.load(sys.stdin)
-        if payload.get("stop_hook_active"):
-            return
-        path = payload.get("transcript_path")
-        if not path:
-            return
-        if BLOCKED.match(payload.get("last_assistant_message") or ""):
-            return
-        session = payload.get("session_id") or os.path.splitext(os.path.basename(path))[0]
-        last_edit, last_verify, targets, _ = classify(load_turn(path), load_bash_writes(str(session)))
     except Exception:
         return
+    if payload.get("stop_hook_active"):
+        return
+    if BLOCKED.match(payload.get("last_assistant_message") or ""):
+        return
+    try:
+        path = payload.get("transcript_path")
+        if not path:
+            raise FileNotFoundError("沒有 transcript_path")
+        session = payload.get("session_id") or os.path.splitext(os.path.basename(path))[0]
+        last_edit, last_verify, targets, _ = classify(load_turn(path), load_bash_writes(str(session)))
+    except Exception as e:
+        cannot_verify(type(e).__name__)
     if last_edit < 0 or last_verify > last_edit:
         return
     shown = list(dict.fromkeys(targets))[-5:]

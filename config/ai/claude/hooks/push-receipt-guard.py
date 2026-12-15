@@ -12,7 +12,9 @@
 5. 讀收據檔最後 50 行（新到舊），只要有一張 tree 在這些路徑上與 HEAD 沒有差異就放行；否則擋下。
 限制：只比對路徑內容，不判斷驗證指令是否真的測到這些檔；不解析 shell 引號與變數，指令字串裡的
 `git push` 即使在引號內也會被當成推送；收據只有成功（exit 0）的驗證才會留下。
-不是 git repo、沒有 HEAD、任何例外或 git 逾時一律靜默放行（fail open）。
+不是 git repo 或沒有 HEAD 靜默放行；在 git repo 裡發生任何例外（git 逾時、收據讀不到、payload 壞掉）一律 deny（fail closed）。
+hook timeout 到期時 Claude Code 會放行（2026-12-15 實測），所以所有 git 呼叫共用一個總預算
+（預設 4.5 秒，約 hook timeout 的一半，PUSH_GUARD_BUDGET 可覆寫），用完就走 deny 路徑。
 """
 from __future__ import annotations
 
@@ -22,8 +24,12 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 GIT_TIMEOUT = 5
+BUDGET = float(os.environ.get("PUSH_GUARD_BUDGET") or 4.5)
+_START = time.monotonic()
+_STATE = {"cwd": ""}
 DOC_SUFFIXES = (".md", ".txt")
 MAX_RECEIPTS = 50
 PUSH = re.compile(r"(?:^|[\s;&|(])git((?:\s+(?:-C\s+\S+|-c\s+\S+|--[\w-]+(?:=\S+)?))*)\s+push(?=\s|$|;|&|\|)")
@@ -35,10 +41,20 @@ CD = re.compile(r"(?:^|(?<=[;&|(]))\s*cd\s+(\S+)\s*(?:&&|;)")
 DASH_C = re.compile(r"-C\s+(\S+)")
 
 
+def _remaining() -> float:
+    left = BUDGET - (time.monotonic() - _START)
+    if left <= 0:
+        raise subprocess.TimeoutExpired("git", BUDGET)
+    return min(GIT_TIMEOUT, left)
+
+
+def run_git(cwd: str, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "--no-optional-locks", *args], cwd=cwd, capture_output=True,
+                          timeout=_remaining(), check=check)
+
+
 def git(cwd: str, *args: str) -> str:
-    return subprocess.run(
-        ["git", "--no-optional-locks", *args], cwd=cwd, capture_output=True, timeout=GIT_TIMEOUT, check=True
-    ).stdout.decode(errors="replace")
+    return run_git(cwd, *args).stdout.decode(errors="replace")
 
 
 def receipt_file(cwd: str) -> str:
@@ -81,7 +97,9 @@ def main() -> None:
              "看不到最後要推的內容。請拆成兩個 Bash 呼叫：先提交，驗證，再單獨推送。")
         return
     cwd = target_dir(payload.get("cwd") or os.getcwd(), prefix, flags)
-    git(cwd, "rev-parse", "--verify", "-q", "HEAD")
+    _STATE["cwd"] = cwd
+    if run_git(cwd, "rev-parse", "--verify", "-q", "HEAD", check=False).returncode != 0:
+        return
     paths = [p for p in git(cwd, "log", "--no-renames", "--format=", "--name-only", "HEAD", "--not", "--remotes").split("\n")
              if p and not p.endswith(DOC_SUFFIXES)]
     paths = sorted(set(paths))
@@ -97,8 +115,7 @@ def main() -> None:
             tree = json.loads(line)["tree"]
         except (ValueError, KeyError, TypeError):
             continue
-        r = subprocess.run(["git", "--literal-pathspecs", "diff", "--quiet", tree, "HEAD", "--", *paths],
-                           cwd=cwd, capture_output=True, timeout=GIT_TIMEOUT)
+        r = run_git(cwd, "--literal-pathspecs", "diff", "--quiet", tree, "HEAD", "--", *paths, check=False)
         if r.returncode == 0:
             return
     shown = "、".join(paths[:5]) + (f" 等 {len(paths)} 個" if len(paths) > 5 else "")
@@ -107,8 +124,22 @@ def main() -> None:
          "工作區混有別人的改動時，用 git worktree add 在 HEAD 上跑。")
 
 
+def in_git_repo(cwd: str) -> bool:
+    """判斷不出來（逾時）算在 repo 裡；cwd 不存在或 git 說不是 repo 才算不在。"""
+    try:
+        r = subprocess.run(["git", "--no-optional-locks", "rev-parse", "--git-dir"], cwd=cwd,
+                           capture_output=True, timeout=1)
+    except subprocess.TimeoutExpired:
+        return True
+    except OSError:
+        return False
+    return r.returncode == 0
+
+
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        pass
+    except Exception as e:
+        if in_git_repo(_STATE["cwd"] or os.getcwd()):
+            deny(f"檢查時出錯（{type(e).__name__}），無法確認推送內容已驗證，先擋下。"
+                 "請重試；持續出錯時檢查 git 是否卡住或收據檔是否可讀。")

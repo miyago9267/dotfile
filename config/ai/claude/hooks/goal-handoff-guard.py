@@ -4,7 +4,8 @@
 /goal 生效期間，最後一則回覆若以「下一步：告訴我…」「要不要…？」這類交棒句結尾，
 要求模型三選一：可逆的 agent-owned 步驟直接做；真正的決策改用 AskUserQuestion 給選項；
 有具名外部 blocker 就用「阻塞：」開頭寫清楚再停。
-只在 goal 生效時作用；re-entry、解析失敗一律放行（fail open）。
+只在 goal 生效時作用。re-entry（stop_hook_active）與「阻塞：」加至少 6 個字原因的回覆放行；
+transcript 讀不到時擋一次，說明無法確認 goal 狀態（fail closed），重試時 re-entry 放行。
 """
 from __future__ import annotations
 
@@ -20,35 +21,32 @@ HANDOFF = re.compile(
     r"[?？]\s*$",
     re.I,
 )
-BLOCKED = re.compile(r"(^|\n)\s*\**阻塞[:：]")
+BLOCKED = re.compile(r"(^|\n)\s*\**阻塞[:：][\s*]*\S[^\n]{5,}")
 GOAL_CMD = re.compile(r"<command-name>/goal</command-name>.*?<command-args>(.*?)</command-args>", re.S)
 
 
 def active_goal(transcript_path: str) -> str | None:
-    """從 transcript 找最後一次 /goal 設定，met 或 clear 之後視為沒有 goal。"""
+    """從 transcript 找最後一次 /goal 設定，met 或 clear 之後視為沒有 goal。讀不到檔會丟 OSError。"""
     goal = None
-    try:
-        with open(transcript_path, encoding="utf-8") as fh:
-            for line in fh:
-                if "goal" not in line:
-                    continue
-                try:
-                    entry = json.loads(line)
-                except ValueError:
-                    continue
-                att = entry.get("attachment") or {}
-                if att.get("type") == "goal_status":
-                    goal = None if att.get("met") else att.get("condition") or goal
-                    continue
-                msg = entry.get("message") or {}
-                content = msg.get("content") if isinstance(msg, dict) else None
-                if entry.get("type") == "user" and isinstance(content, str):
-                    m = GOAL_CMD.search(content)
-                    if m:
-                        args = m.group(1).strip()
-                        goal = None if args in ("", "clear") else args
-    except OSError:
-        return None
+    with open(transcript_path, encoding="utf-8") as fh:
+        for line in fh:
+            if "goal" not in line:
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            att = entry.get("attachment") or {}
+            if att.get("type") == "goal_status":
+                goal = None if att.get("met") else att.get("condition") or goal
+                continue
+            msg = entry.get("message") or {}
+            content = msg.get("content") if isinstance(msg, dict) else None
+            if entry.get("type") == "user" and isinstance(content, str):
+                m = GOAL_CMD.search(content)
+                if m:
+                    args = m.group(1).strip()
+                    goal = None if args in ("", "clear") else args
     return goal
 
 
@@ -62,7 +60,14 @@ def main() -> None:
     text = (payload.get("last_assistant_message") or "").strip()
     if not text or BLOCKED.search(text):
         return
-    goal = active_goal(payload.get("transcript_path") or "")
+    try:
+        goal = active_goal(payload.get("transcript_path") or "")
+    except OSError as e:
+        sys.stderr.write(
+            f"goal-handoff-guard 讀不到 transcript（{type(e).__name__}），無法確認 /goal 是否生效。\n"
+            "請確認回覆沒有用問句把下一步丟回給 Miyago；真的有阻塞就用「阻塞：<確切原因>」開頭。這個提醒只擋一次，重試會放行。\n"
+        )
+        sys.exit(2)
     if not goal:
         return
     if not HANDOFF.search(text[-TAIL_CHARS:]):

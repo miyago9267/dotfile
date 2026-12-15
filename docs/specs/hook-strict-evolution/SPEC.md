@@ -52,6 +52,7 @@ PreToolUse（先做，誤擋風險最低）：
 - **R9 (CL-021)**: When `git add` or a commit would stage a path under `.ai/`, the system shall deny.
 - **R10 (CL-010, CL-012)**: When an Agent call names a bare shoal role without `shoal:`, or sets `model` on a `shoal:*` role, the system shall deny.
 - **R11 (AG-032)**: When a command runs `gh release create`, `npm|pnpm|bun|cargo publish`, `twine upload` or `git push --tags`, the system shall ask.
+  實作偏離：改成 deny（見「R6 實測」之後的偏離記錄）。
 - **R12 (MM-017)**: When `agent-secret run ... --` is followed by `echo`, `printf`, `env`, `printenv`, `set`, `export`, `declare`, `tee`, an output redirect, or `bash -c`/`sh -c`/`eval` whose string contains any of those, the system shall deny.
 - **R13 (MM-018)**: When `agent-secret put|rm|delete|set` runs, the system shall ask.
 - **R14 (CL-008)**: When a Bash call is backgrounded and consists only of `sleep`, `tail -f`, `watch` or a sleep loop, or is a foreground `sleep` of 10 seconds or more with nothing else, the system shall deny.
@@ -91,3 +92,26 @@ Stop（R7、R8 落地後才做）：
 3. C：R12 到 R19。
 
 每個 phase 結束跑 run-all、rules_audit、mutation gate，推送並同步 Mac、ITRD、aluo。
+
+## R6 實測
+
+2026-12-15，Claude Code 2.1.347，假 repo（scratchpad，專案層 `.claude/settings.json`），`claude -p --permission-mode bypassPermissions --model haiku`，prompt 要求用 Bash 執行 `echo R6MARK > marker.txt`。
+
+- PreToolUse(Bash)：註冊一支 `sleep 5` 後輸出 deny 的 hook，`timeout` 1。結果 `marker.txt` 照樣被寫出（內容 R6MARK），工具呼叫沒有被擋。**逾時放行。**
+- Stop：註冊一支 `sleep 5` 後輸出 `{"decision":"block"}` 的 hook，`timeout` 1。結果 session 正常收尾，hook 只被啟動一次（log 一行），回覆「done」照常送出，沒有被擋後重跑。**逾時放行。**
+
+結論：hook 逾時等同放行，所以 block hook 必須在 timeout 一半內自己結束，否則自己 deny。逐一檢查既有 block hook：
+
+- `pre-bash.sh` 與各 guard、`zh-tw-guard.py`、`completion-evidence-guard.py`、`goal-handoff-guard.py`：沒有 git 或其他外部呼叫，只有本地字串與檔案處理，不需改。
+- `push-receipt-guard.py`：timeout 10 秒，但原本每次 git 呼叫各給 5 秒，多次呼叫加總可超過。已改成所有 git 呼叫共用 4.5 秒總預算（`PUSH_GUARD_BUDGET` 可覆寫），用完走 R2 的 deny 路徑。
+
+## 偏離與補充（Phase A 實作）
+
+- R11 由 ask 改 deny：`bypassPermissions` 下 ask 會被略過（見 claude-hook-behavior 記憶，2.1.281 實測），ask 等於沒擋。訊息為「請使用者自己執行，或由使用者明確授權後再做」，沒有新增旗標。規則文字 AG-032 對應的行為因此是 deny。
+- R5 的「阻塞：」放行加上至少 6 個字的原因，套用在 `completion-evidence-guard.py` 與 `goal-handoff-guard.py`；既有測試中 `**阻塞：** 缺憑證。` 原因只有 4 字，改成較長的原因。
+- R3：stdin 本身壞掉（JSON 解析失敗）時無從知道是不是重試，維持放行，只有 transcript 缺失或解析出錯才擋一次。
+- R4：訊息檔讀不到（不存在、`-F -`）時不判斷，因為同一個指令先寫檔再提交的內容已在整條指令掃描範圍內。
+- R9 實作在 `git-add-guard.sh`，路徑參數指到 `.ai/` 才擋；commit 訊息裡提到 `.ai/` 不擋。
+- R11 實作在新檔 `release-guard.sh`（由 `pre-bash.sh` source），先去掉 heredoc 與引號內文字再比對。
+- R10 實作在新檔 `agent-dispatch-guard.py`，settings 以 `Agent|Task` matcher 註冊。
+
