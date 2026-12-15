@@ -6,7 +6,8 @@ effective(cmd) 回傳每個「實際執行的指令」的 argv（引號與反斜
 - 略過開頭的 VAR=val、if/then/do、time/env/nohup/command/exec/timeout/xargs 等前綴；
   指令名取 basename（/usr/bin/git、\\git 都視為 git）。
 - bash|sh|zsh -c "<字串>"、eval 遞迴展開內層字串。
-限制：變數展開、動態組字、alias 與 docker/ssh 等遠端包裝無法判斷。
+限制：變數展開、動態組字、alias 與 docker/ssh 等遠端包裝無法判斷；包在不透明執行（管線接 shell、ssh、
+python -c、npx、find -exec 等）裡又出現發版關鍵字時，一律當發版擋下（見 _opaque_reason）。
 
 CLI：python3 shell_cmd.py {release|gitadd|argv}，指令從 stdin 讀；release / gitadd 有問題時印出原因，
 沒有則無輸出；argv 印出 JSON（測試用）。內部出錯 exit 3，呼叫端應視為 deny。
@@ -299,6 +300,120 @@ def _api_release_post(args: list[str]) -> bool:
     )
 
 
+def _is_opt(w: str, full: str, minlen: int) -> bool:
+    """git 接受唯一前綴的長選項：w 是 full 的前綴且至少 minlen 個字元。"""
+    return len(w) >= minlen and full.startswith(w)
+
+
+def _push_bulk(rest: list[str]) -> bool:
+    """push 會一次送出所有 tag 或整個 mirror：--tags、--mirror（含唯一前綴）與 refs/tags/ 萬用字元 refspec。"""
+    for w in rest:
+        if w == "--":
+            break
+        if w.startswith("--"):
+            if _is_opt(w, "--tags", 4) or _is_opt(w, "--mirror", 3):
+                return True
+        elif not w.startswith("-") and re.search(r"refs/tags/.*[*?\[]", w):
+            return True
+    return False
+
+
+KEYWORD = re.compile(
+    r"\b(?:npm|pnpm|yarn|bun|cargo)\b[^\n]{0,200}?\bpublish\b"
+    r"|\btwine\b[^\n]{0,200}?\bupload\b"
+    r"|\bgh\b[^\n]{0,200}?\brelease\b[^\n]{0,200}?\bcreate\b"
+    r"|\bpush\b[^\n]{0,200}?--(?:ta(?:gs?)?|m(?:i(?:r(?:r(?:or?)?)?)?)?)\b"
+)
+_SH = r"(?:bash|sh|zsh|dash|ksh)"
+_AT = r"(?:(?<=^)|(?<=[\s;&|(/]))"  # 指令名前面不是 . 或字母，.sh 檔名不算
+PIPE_SHELL = re.compile(r"\|&?\s*(?:sudo\s+)?" + _AT + r"(?:busybox\s+)?" + _SH + r"\b(?![\w./-])")
+FEED_SHELL = re.compile(_AT + _SH + r"\b(?![\w./-])[^\n;|&]*(?:<<|<\()")
+SOURCE_SUB = re.compile(r"(?:^|[\s;&|(])(?:source|\.)\s+<\(")
+BASE64_SHELL = re.compile(r"\bbase64\b[^\n;&]*?(?:\s-[dD]\b|--decode)[^\n;&]*\|\s*(?:sudo\s+)?" + _AT + _SH + r"\b")
+INLINE_FLAGS = {  # 直譯器 -> 後面接程式碼字串的短旗標
+    "python": "c",
+    "node": "ep",
+    "ruby": "e",
+    "perl": "eE",
+}
+EXEC_HEADS = {"ssh", "npx", "bunx", "pnpx"}
+
+
+def _mask_quotes(s: str) -> str:
+    """引號內與反斜線跳脫的字元換成 x，讓 | 或 shell 名只在真的是語法時比對得到。"""
+    out: list[str] = []
+    i, n = 0, len(s)
+    while i < n:
+        c = s[i]
+        if c == "\\":
+            out.append("xx" if i + 1 < n and s[i + 1] != "\n" else "x")
+            i += 2
+        elif c in "'\"":
+            j = i + 1
+            while j < n and s[j] != c:
+                j += 2 if c == '"' and s[j] == "\\" else 1
+            out.append("x" + "x" * (min(j, n) - i - 1) + "x")
+            i = j + 1
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)[:n]
+
+
+def _inline_interp(head: str, args: list[str]) -> bool:
+    key = re.sub(r"[\d.]+$", "", head)
+    flags = INLINE_FLAGS.get(key)
+    if not flags:
+        return False
+    for w in args:
+        if not w.startswith("-"):
+            return False
+        if w.startswith("--"):
+            if w in ("--eval", "--print", "--exec") or w.startswith("--eval="):
+                return True
+        elif any(ch in flags for ch in w[1:]):
+            return True
+    return False
+
+
+def _opaque_reason(cmd: str) -> str | None:
+    """內容看不到的執行器 + 整段字串出現發版關鍵字 -> 擋。git commit -m "npm publish" 這類不是執行器，不受影響。"""
+    kind = None
+    masked = _mask_quotes(cmd)
+    if BASE64_SHELL.search(masked):
+        return "base64 解碼後交給 shell（內容看不到）；包在不透明執行裡的發版指令一律擋；發版請使用者自己執行"
+    if PIPE_SHELL.search(masked):
+        kind = "管線接 shell"
+    elif FEED_SHELL.search(masked) or SOURCE_SUB.search(masked):
+        kind = "heredoc、here-string 或 <( ) 餵給 shell"
+    else:
+        for argv in parse(cmd):
+            if any(_base(w) == "env" for w in argv[:3]) and any(
+                w == "--split-string" or (w.startswith("-S") and len(w) >= 2) for w in argv[1:]
+            ):
+                kind = "env -S"
+                break
+        else:
+            for argv in effective(cmd):
+                head, args = argv[0], argv[1:]
+                pos = [w for w in args if not w.startswith("-")]
+                if _inline_interp(head, args):
+                    kind = f"{head} 內嵌程式碼"
+                elif head in EXEC_HEADS:
+                    kind = head
+                elif head in ("npm", "pnpm", "yarn") and pos[:1] in (["exec"], ["dlx"]):
+                    kind = f"{head} {pos[0]}"
+                elif head == "find" and any(
+                    w in ("-exec", "-execdir", "-ok", "-okdir") for w in args
+                ):
+                    kind = "find -exec"
+                if kind:
+                    break
+    if kind and KEYWORD.search(cmd):
+        return f"{kind} 內含發版關鍵字；包在不透明執行裡的發版指令一律擋；發版請使用者自己執行"
+    return None
+
+
 def release_reason(cmd: str) -> str | None:
     for argv in effective(cmd):
         head, args = argv[0], argv[1:]
@@ -316,9 +431,9 @@ def release_reason(cmd: str) -> str | None:
                 return "twine upload"
         elif head == "git":
             _, sub, rest = git_parts(args)
-            if sub == "push" and ("--tags" in rest or "--mirror" in rest):
+            if sub == "push" and _push_bulk(rest):
                 return "git push --tags/--mirror"
-    return None
+    return _opaque_reason(cmd)
 
 
 def _has_ai(path: str) -> bool:
@@ -360,7 +475,9 @@ def _paths(sub: str, rest: list[str]) -> tuple[list[str], bool]:
         i += 1
         if after_dd or not w.startswith("-"):
             paths.append(w)
-            wide = wide or (sub == "add" and w in (".", "./", "-A"))
+            wide = wide or (
+                sub == "add" and w in (".", "./", "-A", ":/", ":(top)", ":(top).")
+            )
         elif w == "--":
             after_dd = True
         elif w.startswith("--"):

@@ -16,6 +16,20 @@ eval "$(printf '%s' "$input" | jq -r '"cmd=\(.tool_input.command // "" | @sh)\nc
 cmd=${cmd-}; cwd=${cwd-}
 while [[ $cmd == *$'\n' ]]; do cmd=${cmd%$'\n'}; done
 [ -z "$cmd" ] && exit 0
+# 整體保險：hook 逾時等於放行（SPEC R6），所以自己限時，逾時改 deny。
+# 外層用 timeout 重跑自己（PRE_BASH_INNER 標記內層）；沒有 timeout / gtimeout 時略過這層。
+if [ -z "${PRE_BASH_INNER:-}" ]; then
+  _to=$(command -v timeout || command -v gtimeout) || _to=""
+  if [ -n "$_to" ]; then
+    out=$(printf '%s' "$input" | PRE_BASH_INNER=1 "$_to" "${PRE_BASH_TIMEOUT:-7}" bash "${BASH_SOURCE[0]}"); rc=$?
+    if [ $rc -eq 124 ]; then
+      printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"pre-bash guard: 檢查指令耗時過長（指令過長或過於複雜），hook 逾時等於放行所以改為擋下。請把指令拆成較短的指令再執行"}}'
+    else
+      [ -n "$out" ] && printf '%s\n' "$out"
+    fi
+    exit 0
+  fi
+fi
 INPUT=$input CMD=$cmd
 
 . "$D/auto-yes.sh"

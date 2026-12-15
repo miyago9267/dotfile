@@ -16,4 +16,16 @@ out=$(payload 'git add .ai/CURRENT.md' | bash "$HOOK" 2>/dev/null)
 [ "$(printf '%s' "$out" | dec)" = deny ] || { echo "FAIL ai_add_via_dispatcher out=$out"; fail=1; }
 out=$(payload 'npm publish' | bash "$HOOK" 2>/dev/null)
 [ "$(printf '%s' "$out" | dec)" = deny ] || { echo "FAIL release_via_dispatcher out=$out"; fail=1; }
+ms() { python3 -c 'import time;print(int(time.time()*1000))'; }
+# 病態輸入：2500 個反斜線空白（secret-guard 的 ${x//\\/ } 曾要 6 秒），整體要在 3000 毫秒內
+big="echo $(printf '\\ %.0s' $(seq 2500))"
+s0=$(ms); out=$(payload "$big" | bash "$HOOK" 2>/dev/null); el=$(($(ms) - s0))
+[ "$el" -lt 3000 ] && [ -z "$out" ] || { echo "FAIL pathological_slow el=${el}ms out=$out"; fail=1; }
+s0=$(ms); out=$(payload "npm publish $(printf '\\ %.0s' $(seq 2500))" | bash "$HOOK" 2>/dev/null); el=$(($(ms) - s0))
+[ "$el" -lt 3000 ] && [ "$(printf '%s' "$out" | dec)" = deny ] || { echo "FAIL pathological_publish el=${el}ms"; fail=1; }
+# 整體逾時保險：把 release-guard 換成會睡的版本，PRE_BASH_TIMEOUT=1 要 deny 並說明太長或太複雜
+mkdir -p "$T/slow"; cp "$(dirname "$HOOK")"/*.sh "$T/slow/"
+printf 'guard_release() { sleep 5; }\n' >"$T/slow/release-guard.sh"
+s0=$SECONDS; out=$(payload 'ls' | PRE_BASH_TIMEOUT=1 bash "$T/slow/pre-bash.sh" 2>/dev/null); el=$((SECONDS - s0))
+[ "$el" -lt 4 ] && [ "$(printf '%s' "$out" | dec)" = deny ] && printf '%s' "$out" | grep -q '拆成較短' || { echo "FAIL timeout_deny el=${el}s out=$out"; fail=1; }
 [ $fail = 0 ] && echo "all passed"; exit $fail

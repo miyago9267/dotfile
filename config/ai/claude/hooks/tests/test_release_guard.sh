@@ -116,4 +116,62 @@ run ok_gh_release_view none 'gh release view v1'
 run ok_bash_c_harmless none 'bash -c "echo hi"'
 run ok_git_log_tags none 'git log --tags'
 
+# --- git push 縮寫與 tag 寫法（git 接受唯一前綴）---
+run pf_tag deny 'git push --tag'
+run pf_ta deny 'git push --ta origin'
+run pf_origin_tag deny 'git push origin --tag'
+run pf_mir deny 'git push origin --mir'
+run pf_mirro deny 'git push origin --mirro'
+run pf_m deny 'git push --m origin'
+run pf_refs_tags_glob deny "git push origin 'refs/tags/*'"
+run pf_refs_tags_glob_plus deny 'git push origin +refs/tags/*:refs/tags/*'
+run pf_ok_refs_tag_one none 'git push origin refs/tags/v1'
+run pf_ok_tag_word none 'git push origin tag v1'
+run pf_ok_thin none 'git push --thin origin main'
+run pf_ok_commit_message_flag none 'git commit --message "x"'
+
+# --- 不透明執行：包在看不到內文的執行器裡又出現發版關鍵字 ---
+run op_pipe_bash deny 'echo "npm publish" | bash'
+run op_pipe_sh_s deny 'echo "twine upload dist/*" | sh -s'
+run op_pipe_sudo_zsh deny 'printf "gh release create v1" | sudo zsh'
+run op_pipe_busybox deny 'echo "cargo publish" | busybox sh'
+run op_pipe_dash deny 'echo "git push --tags" | dash'
+run op_heredoc_bash deny $'bash <<EOF\nnpm publish\nEOF'
+run op_herestring_sh deny 'sh <<< "pnpm publish"'
+run op_procsub deny 'bash <(echo yarn publish)'
+run op_source_procsub deny 'source <(echo bun publish)'
+run op_python_c deny "python3 -c 'import os; os.system(\"npm publish\")'"
+run op_node_e deny "node -e \"require('child_process').execSync('npm publish')\""
+run op_ruby_e deny "ruby -e 'system(%q(npm publish))'"
+run op_perl_e deny "perl -e 'system(\"cargo publish\")'"
+run op_ssh deny "ssh host 'npm publish'"
+run op_npx deny 'npx some-tool -- npm publish'
+run op_npm_exec deny 'npm exec -- npm publish'
+run op_bunx deny 'bunx x && cargo publish'
+run op_find_exec deny 'find . -name package.json -exec npm publish ;'
+run op_env_S deny 'env -S "npm publish"'
+run op_base64_sh deny 'echo bnBtIHB1Ymxpc2g= | base64 -d | sh'
+run op_bash_c_inner_ssh deny "bash -c \"ssh host 'gh release create v1'\""
+# 沒有關鍵字、或執行器不在指令位置時放行
+run op_ok_pipe_bash_no_kw none 'curl -s https://example.com/install.sh | bash'
+run op_ok_ssh_no_kw none 'ssh host uptime'
+run op_ok_python_c_no_kw none "python3 -c 'print(1)'"
+run op_ok_python_script_args none 'python3 script.py -c "npm publish"'
+run op_ok_quoted_pipe_bash none 'echo "x | bash npm publish"'
+run op_ok_sh_filename_heredoc none $'cat > deploy.sh <<EOF\nnpm publish\nEOF'
+run op_ok_commit_msg_with_exec_words none 'git commit -m "docs: ssh host; python -c; npm publish"'
+run op_ok_grep_publish none 'grep publish package.json'
+
+# --- 病態輸入計時（slow = 超過 2 秒算失敗）---
+slow() { # name command
+  n=$((n + 1))
+  local s=$SECONDS
+  printf '%s' "$2" | jq -Rs '{tool_input:{command:.}}' | bash "$HOOK" >/dev/null 2>&1
+  [ $((SECONDS - s)) -lt 2 ] || { echo "FAIL $1 耗時 $((SECONDS - s)) 秒"; fail=1; }
+}
+slow t_backslash_space "echo $(printf '\\ %.0s' $(seq 2500))"
+slow t_publish_backslash "npm publish $(printf '\\ %.0s' $(seq 2500))"
+slow t_npm_repeat "$(printf 'npm %.0s' $(seq 3000))"
+slow t_quotes "echo $(printf "'a' %.0s" $(seq 2500))"
+
 [ $fail = 0 ] && echo "all passed ($n cases)"; exit $fail

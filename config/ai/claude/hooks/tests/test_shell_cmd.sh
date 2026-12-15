@@ -76,4 +76,29 @@ deep='npm publish'
 for _ in 1 2 3 4 5 6 7 8 9 10; do deep="bash -c \"${deep//\"/\\\"}\""; done
 printf '%s' "$deep" | python3 "$HELPER" argv >/dev/null 2>&1; rc=$?
 [ $rc = 0 ] || { echo "FAIL deep_nesting rc=$rc"; fail=1; }
+# release 模式：前綴縮寫與不透明執行（有原因印出，沒有則無輸出）
+r() { # name expect(deny|none) command
+  n=$((n + 1))
+  got=$(printf '%s' "$3" | python3 "$HELPER" release 2>/dev/null)
+  if [ "$2" = deny ]; then [ -n "$got" ] || { echo "FAIL $1 想擋卻放行"; fail=1; }
+  else [ -z "$got" ] || { echo "FAIL $1 想放行卻擋: $got"; fail=1; }; fi
+}
+r rel_tag deny 'git push --tag'
+r rel_ta deny 'git push --ta'
+r rel_mir deny 'git push --mir origin'
+r rel_refs_glob deny 'git push origin refs/tags/*'
+r rel_follow_tags none 'git push --follow-tags'
+r rel_one_tag none 'git push origin refs/tags/v1'
+r rel_after_dd none 'git push origin -- --tags'
+r rel_opaque_pipe deny 'echo "npm publish" | bash'
+r rel_opaque_ssh deny 'ssh h "npm publish"'
+r rel_commit_msg none 'git commit -m "npm publish | bash"'
+r rel_find_exec_plain none 'find . -exec ls {} +'
+# 病態輸入：2500 個 "\ "，解析與比對要在 3000 毫秒內
+ms() { python3 -c 'import time;print(int(time.time()*1000))'; }
+for m in release gitadd argv; do
+  n=$((n + 1)); s0=$(ms)
+  printf 'echo %s' "$(printf '\\ %.0s' $(seq 2500))" | python3 "$HELPER" $m >/dev/null 2>&1
+  el=$(($(ms) - s0)); [ "$el" -lt 3000 ] || { echo "FAIL pathological_py $m 耗時 ${el} 毫秒"; fail=1; }
+done
 [ $fail = 0 ] && echo "all passed ($n cases)"; exit $fail

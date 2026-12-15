@@ -33,7 +33,8 @@ set -uo pipefail
 # cwd 一起看，相對路徑才抓得到（引號拆開的字先接回）
 _q=$(printf '%s %s' "$cmd" "$cwd" | tr -d "'\"\\\\\n")
 # op 要看詞界：換行與 \ 換成空白（C:\Tools\op.exe、換行後的 op），引號去掉
-_op=${cmd//$'\n'/ }; _op=${_op//\'/}; _op=${_op//\"/}; _op=${_op//\\/ }
+# 用 tr 而非 ${x//pat/}：bash 的全域取代對很長又滿是反斜線的輸入是超線性（2500 個 "\ " 要數秒）
+_op=$(printf '%s' "$cmd" | tr '\n\\' '  ' | tr -d "'\"")
 [[ $_q == *kubectl* || $_q == *gcloud* || $_q == *sec* || $_q == *sops* || $_q == *.ssh* || $_q == *.age* \
   || $_q == *.aws* || $_q == *.kube* || $_q == *gh* || " $_op " =~ (^|[^[:alnum:]_])op($|[^[:alnum:]_]) ]] || exit 0
 user=$(id -un 2>/dev/null || true)

@@ -94,6 +94,23 @@ Stop（R7、R8 落地後才做）：
 - **R31**: After a deny in a turn, R22 applies with extra weight: if the final reply hands back an action that is in-scope and not gated, the Stop gate blocks it.
   測試：每支 block hook 的 deny 訊息都含可執行的替代路徑（以字串表驅動測試）；helper 輸出不含 IdentityFile。
 
+### C5. 說法要有出處
+
+依據：2026-12-15 Miyago 指出 agent 容易拿沒查證的內容當說詞。同一個 session 的實例：main 說「`| tail` 後的驗證不寫收據，這是設計」（後經 executor 查證為錯）；說「這次推送用的收據來自單跑測試」（同 tree 還有誤判寫入的收據，未查）；把「tool result 隔天才回來」說成「你隔天按了同意」（推論當事實）。
+
+- **R32**: Every shoal role hand-back and `neon`/`codex` report shall end with a `證據` block listing, for each factual claim, its source (`path:line`, the command run, or a URL) or the label 推論／未查證. SubagentStop shall block a hand-back from these roles that has no `證據` block, once.
+- **R33**: When the main session's final reply states a cause or a current system state (patterns such as 原因是、是因為、目前是、已經是、一定是、實際上) and the turn made no tool call at all, the Stop gate shall report it and ask to either check first or mark the sentence as 推論.
+- **R34**: Memory-derived claims: when a reply cites a fact whose only source in the turn is a memory file (the turn read or was injected with it, and ran no command or read touching the named file, function or flag), the claim shall be phrased as 記憶中記載 or verified first. This one stays judgment; R33 covers the mechanical part.
+  測試：無證據區塊的 executor 回報擋一次；有 `證據` 區塊放行；零工具呼叫的回合說「原因是 X」被擋；有讀檔的回合放行；標「推論」的句子放行。
+
+### C6. hook 不再回 ask
+
+依據：2026-12-15 Miyago 在 bypass 模式下截圖：`destructive-guard` 對 `rm -rf $T`（`$T` 無法解析）回 ask，畫面跳出 Yes/No 等人。這推翻了記憶中「bypass 下 ask 無效」的說法：hook 的 ask 在 bypass 模式下仍會跳確認。
+
+- **R35**: No hook shall return `ask`. Every current `ask` (destructive-guard, ops-write-guard, secret-guard, pre-bash dispatcher, agent-dispatch-guard and any other) shall become either allow (when the target can be resolved as safe) or deny with an alternative path per R29; gated categories (R26) deny and tell the agent to record 「阻塞：」.
+- **R36**: destructive-guard shall resolve variables assigned in the same command (`T=$(mktemp -d ...)`, `T=/path`) and treat a `mktemp` result or a literal path under the scratchpad, `/tmp`, `$TMPDIR` or the current repo as safe; an unresolved variable target shall deny with "use the literal path, or a path under the scratchpad".
+  測試：`T=$(mktemp -d); ...; rm -rf "$T"` 放行；`rm -rf $UNKNOWN` deny 且訊息含替代做法；`rm -rf ~` deny；全 hooks 目錄 grep 不到輸出 ask 的路徑（測試用字串表檢查）。
+
 ### D. 改 live hook 的安全
 
 - **R20**: Agents changing files under `config/ai/claude/hooks/` shall edit and test in a `git worktree` (or a scratch copy) and copy each finished file into the live tree in one write after `py_compile` / `bash -n` passes. Briefs for hook work shall state this.
@@ -120,6 +137,8 @@ Stop（R7、R8 落地後才做）：
 
 - dispatcher 合併後，任一 check 例外要算該 check 不通過（R3 精神），但不能讓整個 dispatcher 崩潰後放行。
 - R17 判斷「repo 是自己的」靠 `git remote get-url origin`，fork 與 mirror 要測。
+- R11 已知限制（2026-12-15 第二次 verifier 後決定不修）：變數間接（`p=publish; npm $p`）、先寫腳本再執行（`echo 'npm publish' > x.sh && bash x.sh`）、引號拆字（`pu''blish`）、alias、`docker run … sh -c` 與 `ssh host …` 的遠端內層。R11 防的是 agent 無意間發版，不是對抗攻擊者；這些寫法不會無意間出現。`base64 -d | sh` 不看關鍵字一律擋，因為內容編碼後看不到。
+- hook 逾時等於放行（R6），所以每支 PreToolUse guard 都要在病態輸入下快速結束；`pre-bash.sh` 以 `timeout 7` 包住自己，逾時改成 deny。沒有 `timeout`／`gtimeout` 的機器不包，這是剩下的缺口。
 
 ## Phases
 
@@ -150,7 +169,6 @@ Stop（R7、R8 落地後才做）：
 - R9 實作在 `git-add-guard.sh`，路徑參數指到 `.ai/` 才擋；commit 訊息裡提到 `.ai/` 不擋。
 - R11 實作在新檔 `release-guard.sh`（由 `pre-bash.sh` source），先去掉 heredoc 與引號內文字再比對。
 - R10 實作在新檔 `agent-dispatch-guard.py`，settings 以 `Agent|Task` matcher 註冊。
-
 
 ## R25 實測
 

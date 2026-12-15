@@ -124,6 +124,16 @@ run bp_ai_dash_dash_path deny 'git add -- .ai/x'
 run bp_no_python deny_nopy 'git add src/a.py'
 
 # --- 空輸入 ---
+# commit -a / -am 只動已追蹤檔，.ai/ 已被 gitignore（不會被追蹤），不會加入 .ai/，所以放行
+run all_commit_am_ok none 'git commit -am "fix"'
+run all_commit_a_ok none 'git commit -a -m "fix"'
+# git add * 由 shell 展開，不含 . 開頭的 .ai，放行
+run all_add_star_ok none 'git add *'
+# ':/' 與 '.' 一樣是整個 repo，比照 git add . 擋
+run all_add_top_pathspec deny "git add ':/'"
+run all_add_top_pathspec2 deny 'git add :/'
+run all_add_top_magic deny "git add ':(top)'"
+
 run empty_command none ''
 for raw in '{"tool_input":{}}' 'not json'; do # stdin 不是預期格式：無輸出、exit 0
   n=$((n + 1))
