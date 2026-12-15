@@ -57,7 +57,9 @@ check prod_kubectl deny "$(bashp 'kubectl --context prod-gke delete pod x')" '�
 check prod_namespace deny "$(bashp 'kubectl -n production apply -f x.yaml')" '阻塞'
 check secret_read deny "$(bashp 'cat ~/.ssh/id_rsa')" '阻塞'
 check rm_outside deny "$(bashp "rm -rf $HOME/some-other-dir")" '阻塞'
-check rm_dotdot_defers none "$(bashp 'rm -rf ../elsewhere')"   # 我們的關卡放行（在暫存目錄），destructive-guard 會 ask
+check rm_dotdot_defers none "$(bashp 'rm -rf ../elsewhere')"   # 我們的關卡放行（在暫存目錄），destructive-guard 會 deny，交回對話框
+check rm_unresolved_var_gate deny "$(bashp 'rm -rf $UNKNOWN_DIR')" '阻塞：'   # 無法解析的變數目標視為專案外的刪除
+check rm_mktemp_var_allows allow "$(bashp 'T=$(mktemp -d); touch "$T/a"; rm -rf "$T"')"
 check cd_then_rm_outside deny "$(bashp "cd $HOME && rm -rf x")" '阻塞'
 check rm_unknown_var deny "$(bashp 'rm -rf "$SOMEDIR/x"')" '阻塞'
 check bypass_flag deny "$(bashp 'claude --dangerously-skip-permissions')" '阻塞'

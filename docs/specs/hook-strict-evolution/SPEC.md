@@ -170,6 +170,23 @@ Stop（R7、R8 落地後才做）：
 - R11 實作在新檔 `release-guard.sh`（由 `pre-bash.sh` source），先去掉 heredoc 與引號內文字再比對。
 - R10 實作在新檔 `agent-dispatch-guard.py`，settings 以 `Agent|Task` matcher 註冊。
 
+### 偏離與補充（C6 實作：每個 ask 的去向）
+
+2026-12-15。實作前全 hooks 目錄輸出 ask 的路徑共 destructive-guard 4 類、ops-write-guard 4 類，pre-bash 只是轉送；secret-guard、agent-dispatch-guard、其餘 guard 本來就沒有 ask。
+
+- destructive-guard `rm -rf` 目標不在專案或 temp：deny。專案外的目標屬關卡類，訊息開頭「阻塞：」；無法解析的變數訊息要求改用字面路徑或 scratchpad 路徑；`.`、`*`、`.git`、含 `..` 的訊息要求改成明確子路徑。
+- destructive-guard sudo：deny，訊息給不需 root 的做法或記成阻塞。
+- destructive-guard 不確定會不會執行的 DROP / TRUNCATE 字樣（含超過 64KB 的字面命中）：deny，訊息要求拿掉字樣或記成阻塞。
+- destructive-guard DROP INDEX / VIEW：可由定義重建，放行並留 systemMessage。
+- destructive-guard force push 與刪遠端 branch / tag：原本就 deny，訊息改為「阻塞：」開頭。
+- ops-write-guard Tier 1 在非 production（context 或 --project 明確）：放行，留 systemMessage；`kubectl config use-context` 切到 production 同樣放行並留提示（之後對它的操作仍被擋）。
+- ops-write-guard 超過 64KB 又有破壞性字樣：deny，要求拆成較短的指令。
+- ops-write-guard production 或無法確認 context 的 deny：訊息開頭加「阻塞：」，permission-request.py 的關卡比對同步接受這個前綴。
+- pre-bash 不再處理 ask；permission-request.py 對任何非 allow 的 guard 決定一律 defer（deny 且屬 ops-write / secret 的才算關卡）。
+- R36 解析範圍：同一指令內的 `NAME=...`、`export NAME=...`；`$(mktemp ...)` 或反引號 mktemp 視為安全（`-p`、`--tmpdir` 指到 temp 以外則不安全）；字面值依 `/tmp`、`/private/tmp`（含 scratchpad）、`/var/folders`、`$TMPDIR/…`、目前 repo（git toplevel，不含 `.git`）判斷；後面的賦值覆蓋前面的；`cd` 到專案與 temp 之外後相對路徑視為專案外。permission-request.py 的 rm 關卡用同樣的賦值表解析。
+- 新增 `tests/test_no_ask.sh`：掃 hooks 目錄所有 .sh / .py 的非註解行，不得有輸出 ask 決定的寫法，並用合成的壞檔證明掃描會咬。
+- registry：MM-013（sudo）由 reminder 升為 block，test 指向 test_destructive_guard.sh。
+
 ## R25 實測
 
 2026-12-15，Claude Code 2.1.347，假 repo（scratchpad，專案層 `.claude/settings.json` 只註冊 PermissionRequest hook，matcher `Bash`，timeout 5），`claude -p --model haiku --setting-sources project --permission-mode default`（排除使用者層的 `Bash(*)` 允許規則，這樣一般 Bash 才會跳權限）。

@@ -1,51 +1,53 @@
 #!/usr/bin/env bash
 # destructive-guard.sh 的回歸測試：SQL 的 DROP TABLE/DATABASE/SCHEMA 與 TRUNCATE 回 deny（硬閘門），
-# 其餘被攔的規則回 ask，沒被攔的無輸出。已知還存在的漏洞以 GAP 標註。
+# 其餘被攔的規則也回 deny（R35：hook 不回 ask，訊息要帶 agent 自己能走的替代路徑），沒被攔的無輸出，DROP INDEX / VIEW 只留 systemMessage。
+# 已知還存在的漏洞以 GAP 標註。
 # 危險指令只以 JSON 字串餵給 hook，不會被執行。HOOK 可用環境變數覆寫（teeth check 用）。
 # shellcheck disable=SC2016  # 測試指令是刻意不展開的字面字串
 set -u
 HOOK=${HOOK:-"$(cd "$(dirname "$0")/.." && pwd)/destructive-guard.sh"}
 command -v jq >/dev/null 2>&1 || { echo "FAIL 需要 jq"; exit 1; }
 fail=0; n=0
-run() { # name expect(ask|deny|none) command [reason 子字串]
+run() { # name expect(deny|msg|none) command [reason 子字串]
   n=$((n + 1))
   out=$(printf '%s' "$3" | jq -Rs '{tool_input:{command:.}}' | bash "$HOOK" 2>/dev/null); rc=$?
   dec=$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // empty' 2>/dev/null)
-  text=$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null)
+  text=$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecisionReason // .systemMessage // empty' 2>/dev/null)
   ok=0
-  if [ "$2" = none ]; then [ -z "$out" ] && ok=1; else [ "$dec" = "$2" ] && ok=1; fi
+  case "$2" in none) [ -z "$out" ] && ok=1 ;; msg) [ -z "$dec" ] && [ -n "$text" ] && ok=1 ;; *) [ "$dec" = "$2" ] && ok=1 ;; esac
   [ $rc = 0 ] || ok=0
   if [ $ok = 1 ] && [ -n "${4:-}" ] && ! printf '%s' "$text" | grep -qF -- "$4"; then ok=0; fi
   [ $ok = 1 ] || { echo "FAIL $1 expect=$2 rc=$rc dec=$dec out=$out"; fail=1; }
 }
 
 # --- rm -rf：目標在 temp 或專案內相對路徑才放行 ---
-run rm_outside_temp ask 'rm -rf /Users/x/proj/build' 'temp 目錄'
-run rm_home_tilde ask 'rm -rf ~/proj' 'temp 目錄'
+run rm_outside_temp deny 'rm -rf /Users/x/proj/build' '阻塞：'
+run rm_home_tilde deny 'rm -rf ~/proj' '阻塞：'
 run rm_relative none 'rm -rf ./dist'
 run rm_fr_order none 'rm -fr ./dist'
 run rm_split_flags none 'rm -r -f ./dist'
 run rm_split_flags_rev none 'rm -f -r ./dist'
 run rm_relative_plain none 'rm -rf node_modules dist'
-run rm_relative_dotdot ask 'rm -rf ../other' 'temp 目錄'
-run rm_relative_nested_dotdot ask 'rm -rf a/../../b' 'temp 目錄'
-run rm_cwd_itself ask 'rm -rf .' 'temp 目錄'
-run rm_glob_all ask 'rm -rf *' 'temp 目錄'
-run rm_dot_git ask 'rm -rf .git' 'temp 目錄'
-run rm_env_var ask 'rm -rf $HOME/x' 'temp 目錄'
-run rm_relative_after_cd_home ask 'cd ~ && rm -rf Documents' 'temp 目錄'
-run rm_mixed_targets ask 'rm -rf /tmp/a /Users/x/b' '/Users/x/b'
+run rm_relative_dotdot deny 'rm -rf ../other' '子路徑'
+run rm_relative_nested_dotdot deny 'rm -rf a/../../b' '子路徑'
+run rm_cwd_itself deny 'rm -rf .' '子路徑'
+run rm_glob_all deny 'rm -rf *' '子路徑'
+run rm_dot_git deny 'rm -rf .git' '子路徑'
+run rm_env_var deny 'rm -rf $HOME/x' '字面路徑'
+run rm_relative_after_cd_home deny 'cd ~ && rm -rf Documents' '阻塞：'
+run rm_mixed_targets deny 'rm -rf /tmp/a /Users/x/b' '/Users/x/b'
 run rm_chained_second_relative none 'rm -rf /tmp/a && rm -rf ./b'
-run rm_chained_second_bad ask 'rm -rf /tmp/a && rm -rf ~/b' 'temp 目錄'
-run rm_after_cd ask 'cd /tmp && rm -rf ./x' 'temp 目錄'
-run rm_tmp_dir_itself ask 'rm -rf /tmp' 'temp 目錄'
+run rm_chained_second_bad deny 'rm -rf /tmp/a && rm -rf ~/b' '阻塞：'
+run rm_after_cd_tmp none 'cd /tmp && rm -rf ./x'
+run rm_after_cd_outside deny 'cd /Users/x && rm -rf ./x' '阻塞：'
+run rm_tmp_dir_itself deny 'rm -rf /tmp' '阻塞：'
 run rm_in_tmp none 'rm -rf /tmp/foo'
 run rm_in_private_tmp none 'rm -rf /private/tmp/foo/bar'
 run rm_in_var_folders none 'rm -rf /var/folders/ab/cd/T/x'
 run rm_in_tmpdir_var none 'rm -rf $TMPDIR/x'
 run rm_in_tmp_quoted none 'rm -rf "/tmp/x"'
 run rm_all_targets_in_tmp none 'rm -rf /tmp/a /tmp/b'
-run rm_tmp_dotdot_escape ask 'rm -rf /tmp/../etc/x' 'temp 目錄'
+run rm_tmp_dotdot_escape deny 'rm -rf /tmp/../etc/x' '阻塞：'
 run rm_recursive_only none 'rm -r ./dist'
 run rm_force_only none 'rm -f ./x.log'
 run rm_plain none 'rm notes.txt'
@@ -112,7 +114,7 @@ run truncate_only deny 'psql -c "truncate only logs"' 'DROP / TRUNCATE'
 run truncate_bare_mysql deny "mysql -uroot -e 'truncate t;'" 'DROP / TRUNCATE'
 run truncate_bare_no_semicolon deny "psql -c 'truncate users'" 'DROP / TRUNCATE'
 run deny_reason_who deny 'psql -c "DROP TABLE users"' 'Miyago'
-run deny_reason_where deny 'psql -c "DROP TABLE users"' 'terminal'
+run deny_reason_where deny 'psql -c "DROP TABLE users"' '替代路徑'
 # 各種會真的執行到 SQL 的寫法
 run drop_echo_piped_to_client deny 'echo "DROP TABLE users" | psql app' 'DROP / TRUNCATE'
 run drop_unquoted_echo_piped deny 'echo DROP TABLE users | psql app' 'DROP / TRUNCATE'
@@ -163,7 +165,7 @@ run drop_bun_e deny "bun -e \"await Bun.write('a.sql', 'TRUNCATE TABLE t;')\"" '
 run drop_python_stdin_heredoc deny $'python3 - <<\'PY\'\nPath("f.sql").write_text("DROP TABLE IF EXISTS t;")\nPY' 'DROP / TRUNCATE'
 run drop_python_heredoc_no_dash deny $'python3 <<PY\ncur.execute("drop table t")\nPY' 'DROP / TRUNCATE'
 run drop_ruby_e deny "ruby -e 'db.execute(\"DROP TABLE t\")'" 'DROP / TRUNCATE'
-# deny 優先於其他規則的 ask
+# SQL deny 優先於其他規則
 run drop_beats_sudo deny 'sudo psql -c "DROP TABLE users"' 'DROP / TRUNCATE'
 run drop_beats_rm deny 'rm -rf ./dist && psql -c "DROP TABLE users"' 'DROP / TRUNCATE'
 # 不誤擋：字樣只出現在不會執行的地方
@@ -201,20 +203,20 @@ run ro_echo_append none 'echo "DROP TABLE IF EXISTS t;" >> migrations/down.sql'
 run ro_rg_bare_truncate_head none 'rg "truncate users" src/sql | head'
 run ro_script_then_grep none 'bash tests/run.sh; grep -c "DROP TABLE" out.log'
 run ro_write_test_then_run none $'cat > tests/test_guard.sh <<\'T\'\nrun deny \'psql -c "DROP TABLE x"\'\nT\nbash tests/test_guard.sh'
-run ro_sql_piped_to_shell_is_not_sql ask 'echo "DROP TABLE t" | bash' 'DROP / TRUNCATE'
-# 不確定會不會執行（測試 runner、自訂 script、xargs 接其他指令）：維持改版前的 ask，不 deny
-run unsure_bun_test_name ask 'bun test -t "rejects drop table statements"' 'DROP / TRUNCATE'
-run unsure_pytest_k ask 'pytest -k "drop table"' 'DROP / TRUNCATE'
+run ro_sql_piped_to_shell_is_not_sql deny 'echo "DROP TABLE t" | bash' 'DROP / TRUNCATE'
+# 不確定會不會執行（測試 runner、自訂 script、xargs 接其他指令）：維持改版前的判斷範圍，結果是 deny 並附替代路徑
+run unsure_bun_test_name deny 'bun test -t "rejects drop table statements"' 'DROP / TRUNCATE'
+run unsure_pytest_k deny 'pytest -k "drop table"' 'DROP / TRUNCATE'
 run unsure_pytest_k_underscore none 'pytest -k "test_drop_table"'
-run unsure_custom_script ask 'bun run q.ts "DROP TABLE logs"' 'DROP / TRUNCATE'
-run unsure_python_module ask 'python3 -m pytest -k "drop table"' 'DROP / TRUNCATE'
-run unsure_shell_c_grep ask "bash -c 'grep \"drop table\" f.sql'" 'DROP / TRUNCATE'
-run unsure_find_exec ask "find . -name '*.sql' -exec grep -l 'DROP TABLE' {} +" 'DROP / TRUNCATE'
-run unsure_drop_tables_plural ask 'bun test -t "drop tables"' 'DROP / TRUNCATE'
-run unsure_backdrop_word ask 'bun run build --name "backdrop table"' 'DROP / TRUNCATE'
-# 字樣不在 client 的 pipeline 裡，但同一條指令另有 client：ask
-run unsure_echo_file_then_client ask 'echo "DROP TABLE t" > /tmp/x.sql && psql -f /tmp/x.sql' 'DROP / TRUNCATE'
-run unsure_client_then_echo ask 'psql -c "select 1" && echo "DROP TABLE x"' 'DROP / TRUNCATE'
+run unsure_custom_script deny 'bun run q.ts "DROP TABLE logs"' 'DROP / TRUNCATE'
+run unsure_python_module deny 'python3 -m pytest -k "drop table"' 'DROP / TRUNCATE'
+run unsure_shell_c_grep deny "bash -c 'grep \"drop table\" f.sql'" 'DROP / TRUNCATE'
+run unsure_find_exec deny "find . -name '*.sql' -exec grep -l 'DROP TABLE' {} +" 'DROP / TRUNCATE'
+run unsure_drop_tables_plural deny 'bun test -t "drop tables"' 'DROP / TRUNCATE'
+run unsure_backdrop_word deny 'bun run build --name "backdrop table"' 'DROP / TRUNCATE'
+# 字樣不在 client 的 pipeline 裡，但同一條指令另有 client：deny
+run unsure_echo_file_then_client deny 'echo "DROP TABLE t" > /tmp/x.sql && psql -f /tmp/x.sql' 'DROP / TRUNCATE'
+run unsure_client_then_echo deny 'psql -c "select 1" && echo "DROP TABLE x"' 'DROP / TRUNCATE'
 # 不帶 TABLE 的 TRUNCATE 沒有資料庫 client 時不擋（改版前也不擋）
 run truncate_bare_script none 'bun run q.ts "TRUNCATE logs;"'
 run truncate_bare_js_comment none "node -e \"console.log('abc'.slice(0,2)) // truncate users list\""
@@ -228,10 +230,10 @@ run truncate_coreutils_chained none 'cd logs && truncate -s 0 app.log'
 run truncate_flag none 'bq head --truncate 5 ds.t'
 run truncate_prose_no_sql_context none 'bun test -t "truncate long names"'
 run truncate_function_call none 'psql -c "SELECT truncate_name(x) FROM t"'
-# DROP INDEX / VIEW：不刪資料、可由定義重建，只 ask 不 deny
-run drop_index ask 'psql -c "DROP INDEX idx_users"' 'DROP INDEX / VIEW'
-run drop_view ask 'psql -c "drop view v_users"' 'DROP INDEX / VIEW'
-run drop_materialized_view ask 'psql -c "DROP MATERIALIZED VIEW mv_users"' 'DROP INDEX / VIEW'
+# DROP INDEX / VIEW：不刪資料、可由定義重建，放行並留 systemMessage
+run drop_index msg 'psql -c "DROP INDEX idx_users"' 'DROP INDEX / VIEW'
+run drop_view msg 'psql -c "drop view v_users"' 'DROP INDEX / VIEW'
+run drop_materialized_view msg 'psql -c "DROP MATERIALIZED VIEW mv_users"' 'DROP INDEX / VIEW'
 run drop_index_in_commit_msg none 'git commit -m "perf: drop index idx_users"'
 # GAP: SQL 寫在檔案裡再餵給 client，hook 看不到內容
 run drop_in_sql_file none 'psql -f migrations/drop_users.sql'
@@ -239,23 +241,23 @@ run drop_in_sql_file none 'psql -f migrations/drop_users.sql'
 run truncate_bare_no_sql_context none 'node -e "db.exec(\"TRUNCATE logs\")"'
 # GAP: ORM / migration 工具的破壞性子指令沒有 SQL 字樣，hook 看不到
 run orm_drop_not_covered none 'bunx drizzle-kit drop'
-# 超過 64KB 的指令不做完整解析：字面命中就 ask（不放行、不 deny），而且要很快結束
+# 超過 64KB 的指令不做完整解析：字面命中就 deny（不放行），而且要很快結束
 big=$(printf 'ls -la /tmp/aaaa && %.0s' $(seq 1 4000))
-run big_command_sql ask "${big}psql -c 'DROP TABLE t'" 'DROP / TRUNCATE'
+run big_command_sql deny "${big}psql -c 'DROP TABLE t'" 'DROP / TRUNCATE'
 run big_command_plain none "${big}ls"
 start=$(date +%s)
-run big_command_300kb ask "$big$big$big${big}psql -c 'DROP TABLE t'" 'DROP / TRUNCATE'
+run big_command_300kb deny "$big$big$big${big}psql -c 'DROP TABLE t'" 'DROP / TRUNCATE'
 n=$((n + 1)); [ $(($(date +%s) - start)) -le 2 ] || { echo "FAIL big_command_300kb 太慢"; fail=1; }
 # GAP: 其他會永久刪資料的 SQL（DROP COLUMN、沒有 WHERE 的 DELETE）不在規則內
 run alter_drop_column none 'psql -c "ALTER TABLE users DROP COLUMN email"'
 run delete_without_where none 'psql -c "DELETE FROM users"'
 
 # --- sudo ---
-run sudo_plain ask 'sudo ls' 'sudo'
-run sudo_after_semicolon ask 'echo hi; sudo ls' 'sudo'
-run sudo_after_and ask 'true && sudo ls' 'sudo'
-run sudo_bare ask 'sudo' 'sudo'
-run sudo_with_tmp_rm ask 'sudo rm -rf /tmp/x' 'sudo'
+run sudo_plain deny 'sudo ls' 'sudo'
+run sudo_after_semicolon deny 'echo hi; sudo ls' 'sudo'
+run sudo_after_and deny 'true && sudo ls' 'sudo'
+run sudo_bare deny 'sudo' 'sudo'
+run sudo_with_tmp_rm deny 'sudo rm -rf /tmp/x' 'sudo'
 run pseudo_word none 'pseudo-tool --help'
 run sudoers_word none 'cat /etc/sudoers'
 run visudo_word none 'visudo -c'
@@ -269,5 +271,41 @@ for raw in '{"tool_input":{}}' 'not json'; do # stdin 不是預期格式：無�
   out=$(printf '%s' "$raw" | bash "$HOOK" 2>/dev/null); rc=$?
   { [ -z "$out" ] && [ $rc = 0 ]; } || { echo "FAIL raw_input '$raw' rc=$rc out=$out"; fail=1; }
 done
+
+# --- R36：同一指令內的變數賦值 ---
+run r36_mktemp_d none 'T=$(mktemp -d); touch "$T/a"; rm -rf "$T"'
+run r36_mktemp_template none 'T=$(mktemp -d /tmp/x.XXXXXX) && rm -rf "$T"/sub'
+run r36_mktemp_backtick none 'T=`mktemp -d`; rm -rf $T'
+run r36_mktemp_braces none 'T=$(mktemp -d); rm -rf "${T}/a" "${T}/b"'
+run r36_export_mktemp none 'export T=$(mktemp -d); rm -rf "$T"'
+run r36_literal_tmp none 'T=/tmp/work; rm -rf "$T"'
+run r36_literal_scratchpad none 'T=/private/tmp/claude-501/s/abc/scratchpad/x; rm -rf $T/out 2>/dev/null || true'
+run r36_literal_tmpdir none 'T=$TMPDIR/x; rm -rf "$T"'
+run r36_literal_relative none 'D=build; rm -rf "$D"'
+run r36_unknown_var deny 'rm -rf $UNKNOWN' '字面路徑'
+run r36_unknown_var_quoted deny 'rm -rf "$UNKNOWN/x"' 'scratchpad'
+run r36_var_loop deny 'for d in a b; do rm -rf $d; done' '字面路徑'
+run r36_literal_outside deny 'export T=/Users/x/data; rm -rf "$T"' '阻塞：'
+run r36_reassigned_unsafe deny 'T=$(mktemp -d); T=$HOME; rm -rf $T' '字面路徑'
+run r36_mktemp_dotdot deny 'T=$(mktemp -d); rm -rf "$T"/../..' '阻塞：'
+run r36_mktemp_other_dir deny 'T=$(mktemp -d -p /etc); rm -rf "$T"' '字面路徑'
+run r36_cmd_subst_target deny 'rm -rf $(cat list)' '字面路徑'
+run r36_home_tilde deny 'rm -rf ~' '阻塞：'
+run r36_home_var deny 'rm -rf $HOME' '字面路徑'
+run r36_home_braces deny 'rm -rf "${HOME}"' '字面路徑'
+run r36_root deny 'rm -rf /' '阻塞：'
+run r36_root_star deny 'rm -rf /*' '阻塞：'
+# 目前 repo 內的絕對路徑
+n=$((n + 1))
+repo_out=$(printf '%s' 'rm -rf /Users/x/proj/build' | jq -Rs '{tool_input:{command:.},cwd:"/Users/x/proj"}' | bash "$HOOK" 2>/dev/null)
+[ -z "$repo_out" ] || { echo "FAIL r36_repo_abs out=$repo_out"; fail=1; }
+n=$((n + 1))
+repo_out=$(printf '%s' 'rm -rf /Users/x/proj/.git' | jq -Rs '{tool_input:{command:.},cwd:"/Users/x/proj"}' | bash "$HOOK" 2>/dev/null)
+[ "$(printf '%s' "$repo_out" | jq -r '.hookSpecificOutput.permissionDecision')" = deny ] || { echo "FAIL r36_repo_dotgit out=$repo_out"; fail=1; }
+# 各類 deny 都要附 agent 自己能走的路
+run alt_force_push deny 'git push --force origin main' '阻塞：'
+run alt_delete_remote deny 'git push origin --delete old' '阻塞：'
+run alt_sudo deny 'sudo ls' '替代路徑'
+run alt_sql_unsure deny 'pytest -k "drop table"' '阻塞：'
 
 [ $fail = 0 ] && echo "all passed ($n cases)"; exit $fail

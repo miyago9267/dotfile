@@ -833,10 +833,10 @@
    "id": "MM-013",
    "file": "config/ai/memories/MEMORY.md",
    "text_sha": "1e9d513f2bb2",
-   "layer": "reminder",
+   "layer": "block",
    "enforcer": "config/ai/claude/hooks/destructive-guard.sh",
-   "test": null,
-   "origin": "使用 sudo（hook 只回 ask，bypass 模式不擋；docker run 靠判斷）"
+   "test": "config/ai/claude/hooks/tests/test_destructive_guard.sh",
+   "origin": "使用 sudo（destructive-guard 回 deny 並附替代路徑；hook 不再回 ask；docker run 靠判斷）"
   },
   {
    "id": "MM-014",

@@ -4,7 +4,10 @@
 # （bypassPermissions 模式下也擋，由 Miyago 自己在 terminal 執行）；只是搜尋、列印或提到字樣的指令不 deny。
 # force push 與刪遠端 branch/tag 同樣回 deny（2026-12-11 Miyago 決定停止清單改 deny，取代 2026-09-24 的全面 ask；
 # bypassPermissions 模式下也擋，替代路徑是改成非 force 推送，或由 Miyago 自己在 terminal 執行）。
-# 其餘規則回 ask：一般模式會跳確認，bypassPermissions 模式下不擋（Miyago 的選擇）。
+# 其餘規則也不回 ask（2026-12-15 實測 bypass 模式下 ask 仍會跳 Yes/No 等人，SPEC R35）：
+#   rm -rf 目標不在專案與 temp 目錄 -> deny（R36：同一指令內的變數賦值會解析，mktemp 結果與字面 temp / 專案路徑視為安全，
+#   無法解析的變數 deny 並要求改用字面路徑；專案外的刪除屬關卡類，deny 並要求記成阻塞）；sudo、
+#   不確定會不會執行的 DROP / TRUNCATE 字樣 -> deny 並附替代路徑；DROP INDEX / VIEW 可由定義重建 -> 放行，只留 systemMessage。
 # 本機 git 的 reset --hard、clean 不擋（2026-10-10 Miyago 決定）。
 # 取代原本的 safe-ops skill；kubectl/gcloud 由 ops-write-guard.sh 處理，git add 由 git-add-guard.sh 處理。
 guard_destructive() {
@@ -17,8 +20,8 @@ set -uo pipefail
 #   不執行：整條都是 echo、grep、rg、git、head、ls 這類只印字、只讀字或只動檔名的指令
 #   其他：  不確定（測試 runner、自訂 script ...）
 # 輸出 deny：執行者的 pipeline 出現 DROP TABLE/DATABASE/SCHEMA 或 TRUNCATE（不帶 TABLE 的 TRUNCATE 只認資料庫 client）
-#      ask： 字樣出現在「其他」的 pipeline，或整條指令另有執行者（沿用改版前的行為）
-#      askiv：執行者的 pipeline 出現 DROP INDEX / VIEW
+#      unsure：字樣出現在「其他」的 pipeline，或整條指令另有執行者（沿用改版前的判斷，結果改為 deny）
+#      soft： 執行者的 pipeline 出現 DROP INDEX / VIEW（放行，只留提示）
 sql_scan() {
   GUARD_CMD="$1" awk '
 function enqueue(s) { if (qn < 300) queue[qn++] = s }
@@ -233,18 +236,18 @@ BEGIN {
   }
   anyexec = 0
   for (p = 1; p <= npipe; p++) if (cli[p] || itp[p]) anyexec = 1
-  deny = 0; ask = 0; askiv = 0
+  deny = 0; unsure = 0; soft = 0
   for (p = 1; p <= npipe; p++) {
     if (txt[p] == "") continue
     t = tolower(txt[p]); gsub(/[\n\t\r]/, " ", t); gsub(/\/\*[^*]*\*\//, " ", t)
     hard = (t ~ /(^|[^a-z0-9_])drop +(table|database|schema)([^a-z0-9_]|$)/ || t ~ /(^|[^a-z0-9_-])truncate +table([^a-z0-9_]|$)/)
     if ((cli[p] || itp[p]) && hard) deny = 1
     if (cli[p] && t ~ /(^|[^a-z0-9_-])truncate +(only +)?["`]?[a-z_]/) deny = 1
-    if ((cli[p] || itp[p]) && t ~ /(^|[^a-z0-9_])drop +(materialized +)?(index|view)([^a-z0-9_]|$)/) askiv = 1
+    if ((cli[p] || itp[p]) && t ~ /(^|[^a-z0-9_])drop +(materialized +)?(index|view)([^a-z0-9_]|$)/) soft = 1
     # 改版前的字面比對（沒有邊界）：不確定會不會執行、或整條指令另有執行者時維持 ask
-    if (t ~ /drop +(table|database|schema)|truncate +table/ && (ex[p] || anyexec)) ask = 1
+    if (t ~ /drop +(table|database|schema)|truncate +table/ && (ex[p] || anyexec)) unsure = 1
   }
-  print (deny ? "deny" : (ask ? "ask" : (askiv ? "askiv" : "")))
+  print (deny ? "deny" : (unsure ? "unsure" : (soft ? "soft" : "")))
 }'
 }
 sql_literal() { printf '%s' "$cmd" | grep -qiE '(drop[[:space:]]+(table|database|schema)|truncate[[:space:]]+table)'; }
@@ -254,24 +257,24 @@ _nc=$(shopt -p nocasematch); shopt -s nocasematch
 if [[ $_sqlq != *drop* && $_sqlq != *truncate* ]]; then
   sql=""
 elif [ ${#cmd} -gt 65536 ]; then
-  # 指令過長不做完整解析（逐字掃描的成本隨長度平方成長）：字面命中就 ask
+  # 指令過長不做完整解析（逐字掃描的成本隨長度平方成長）：字面命中就 deny，請拆短
   sql=""
-  sql_literal && sql=ask
+  sql_literal && sql=unsure
 elif sql=$(sql_scan "$cmd"); then
   :
 else
   # 解析失敗時退回字面比對
   sql=""
-  sql_literal && sql=ask
+  sql_literal && sql=unsure
 fi
 eval "$_nc"
 if [ "$sql" = deny ]; then
-  jq -n --arg r "destructive-guard：已擋下 DROP / TRUNCATE。這會永久刪除資料或結構、無法復原，agent 不代為執行；請 Miyago 確認目標資料庫後，自己在 terminal 執行。" \
+  jq -n --arg r "destructive-guard：已擋下 DROP / TRUNCATE。這會永久刪除資料或結構、無法復原，agent 不代為執行；替代路徑：改成可還原的做法（軟刪除、備份後再處理、rename 成待刪表），或把它記成「阻塞：DROP / TRUNCATE 需要 Miyago 確認目標資料庫」並繼續做其他範圍內的事。" \
     '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
   exit 0
 fi
 
-reason=""; dec=ask
+reason=""
 sep='(^|[[:space:];&|`(])'
 # 拿掉 git 全域參數（-C path、-c k=v、--git-dir= 等），讓 git -C x reset --hard 也比對得到
 [[ $cmd == *git* ]] && cmd=$(printf '%s' "$cmd" | sed -E ':a
@@ -280,41 +283,141 @@ s/(git)[[:space:]]+(--git-dir|--work-tree|--namespace)=[^[:space:];&|]+/\1/g
 s/(git)[[:space:]]+(--no-pager|--bare|-P)([[:space:]])/\1\3/g
 ta')
 
-# rm -rf / -fr，目標全部在 temp 目錄或專案內相對路徑才放行
+# --- rm -rf（R36）：解析同一指令內的變數賦值，目標在 temp 目錄或專案內才放行 ---
+# 判斷結果放 _dg_r：ok（安全）、rel（整個專案 / .git / 含 ..）、gate（專案與 temp 之外）、unres（變數無法解析）
+_dg_top=""
+_dg_has_dd() { [[ "/$1/" == */../* ]]; }
+_dg_classify() { # 路徑 [exact]：第二個參數非空時 temp 目錄本身也算安全（cd 用）
+  local p=$1 t
+  _dg_r=gate
+  case $p in
+    /tmp/?*|/private/tmp/?*|/var/folders/?*|'$TMPDIR'/?*|'${TMPDIR}'/?*)
+      _dg_has_dd "$p" || _dg_r=ok; return 0 ;;
+    /tmp|/private/tmp|/var/folders|'$TMPDIR'|'${TMPDIR}')
+      [ -n "${2:-}" ] && _dg_r=ok; return 0 ;;
+    '$'*|'`'*) _dg_r=unres; return 0 ;;
+    /*)
+      if [ -n "${cwd:-}" ] && [ -z "$_dg_top" ]; then _dg_top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true); [ -z "$_dg_top" ] && _dg_top=$cwd; fi
+      t=$_dg_top
+      if [ -n "$t" ] && [[ $p == "$t"/?* ]] && ! _dg_has_dd "$p" && [[ $p != "$t"/.git && $p != "$t"/.git/* ]]; then _dg_r=ok; fi
+      return 0 ;;
+    '~'*) return 0 ;;
+  esac
+  if _dg_has_dd "$p" || [[ $p == .git || $p == .git/* || $p == ./.git || $p == ./.git/* ]]; then _dg_r=rel
+  elif [[ $p =~ ^(\./)?\.?[A-Za-z0-9_] ]]; then _dg_r=ok
+  else _dg_r=rel; fi
+  return 0
+}
+# 同一指令內的賦值：_dgv_<名稱> = M（mktemp 結果）、L<值>（字面值）、U（無法判斷）
+_dg_assign() {
+  local rest=$cmd name val inner w prev bad re
+  re='(^|[^A-Za-z0-9_$])([A-Za-z_][A-Za-z0-9_]*)=("?\$\([^)]*\)"?|`[^`]*`|"[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:];&|)]*)'
+  while [[ $rest =~ $re ]]; do
+    name=${BASH_REMATCH[2]}; val=${BASH_REMATCH[3]}
+    rest=${rest#*"${BASH_REMATCH[0]}"}
+    case $val in
+      \"\$\(*|\$\(*|\`*|\"\`*)
+        if [[ $val =~ ^\"?(\$\(|\`)[[:space:]]*mktemp([[:space:]]|\)|\`|\"|$) ]]; then
+          inner=${val#*mktemp}; inner=${inner%[\)\`\"]*}; inner=${inner//\"/}; bad=0; prev=""
+          set -f
+          for w in $inner; do
+            if [[ $prev == -p || $w == --tmpdir=* || $w == */* ]]; then
+              w=${w#--tmpdir=}; _dg_classify "$w" exact; [ "$_dg_r" = ok ] || bad=1
+            fi
+            prev=$w
+          done
+          set +f
+          if [ $bad = 0 ]; then printf -v "_dgv_$name" '%s' M; else printf -v "_dgv_$name" '%s' U; fi
+        else
+          printf -v "_dgv_$name" '%s' U
+        fi ;;
+      *)
+        val=${val//\"/}; val=${val//\'/}
+        if [[ $val == *'$('* || $val == *'`'* ]]; then printf -v "_dgv_$name" '%s' U; else printf -v "_dgv_$name" 'L%s' "$val"; fi ;;
+    esac
+  done
+}
+# 解析一個目標（已去掉引號）：結果在 _dg_r
+_dg_resolve() { # token [exact]
+  local tk=$1 name suf ref v re1 re2
+  re1='^\$\{([A-Za-z_][A-Za-z0-9_]*)\}(.*)$'; re2='^\$([A-Za-z_][A-Za-z0-9_]*)(.*)$'
+  if [[ $tk =~ $re1 || $tk =~ $re2 ]]; then
+    name=${BASH_REMATCH[1]}; suf=${BASH_REMATCH[2]}
+    if [ -n "$suf" ] && [[ $suf != /* ]]; then _dg_r=unres; return 0; fi
+    ref="_dgv_$name"; v=${!ref-}
+    case $v in
+      M) if [ -z "$suf" ] || ! _dg_has_dd "$suf"; then _dg_r=ok; else _dg_r=gate; fi ;;
+      L?*) _dg_classify "${v#L}$suf" "${2:-}" ;;
+      *) if [ "$name" = TMPDIR ]; then _dg_classify "$tk" "${2:-}"; else _dg_r=unres; fi ;;
+    esac
+    return 0
+  fi
+  if [[ $tk == *'$'* || $tk == *'`'* ]]; then
+    _dg_classify "$tk" "${2:-}"
+    [ "$_dg_r" = ok ] || _dg_r=unres
+    return 0
+  fi
+  _dg_classify "$tk" "${2:-}"
+}
+
 if printf '%s' "$cmd" | grep -qE "${sep}rm[[:space:]]+(-[a-zA-Z]*r[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*r|-r[[:space:]]+-f|-f[[:space:]]+-r)"; then
-  targets=$(printf '%s' "$cmd" | grep -oE "${sep}rm[[:space:]]+[^;&|]*" | sed -E 's/^[^r]*rm[[:space:]]+//' | tr ' ' '\n' | grep -vE '^-|^$' || true)
-  bad=$(printf '%s\n' "$targets" | grep -vE '^("|'"'"')?(/tmp/|/private/tmp/|\$TMPDIR|/var/folders/)' | grep -v '^$' || true)
-  # 專案內的相對路徑（不含 ..、不是 . 或 * 本身、不是 .git）也放行；指令裡有 cd 到絕對路徑、~、$VAR 或 .. 時不適用
-  if ! printf '%s' "$cmd" | grep -qE "${sep}cd[[:space:]]+[\"']?(/|~|\\$|\.\.)"; then
-    bad=$(printf '%s\n' "$bad" | grep -vE '^("|'"'"')?(\./)?\.?[A-Za-z0-9_][^[:space:]]*$' || true)
-    rel=$(printf '%s\n' "$targets" | grep -E '(^|/)\.\.(/|"|'"'"'|$)|^("|'"'"')?(\./)?\.git("|'"'"'|/|$)' || true)
-    bad=$(printf '%s\n%s\n' "$bad" "$rel" | grep -v '^$' | sort -u || true)
+  _dg_assign
+  # cd 到專案與 temp 之外時，後面的相對路徑不再代表專案內
+  cdbad=0
+  while IFS= read -r t; do
+    [ -z "$t" ] && continue
+    t=${t//\"/}; t=${t//\'/}
+    _dg_resolve "$t" exact; [ "$_dg_r" = ok ] || cdbad=1
+  done < <(printf '%s' "$cmd" | grep -oE "${sep}cd[[:space:]]+[^;&|[:space:]]+" | sed -E 's/^[^c]*cd[[:space:]]+//' || true)
+  targets=$(printf '%s' "$cmd" | grep -oE "${sep}rm[[:space:]]+[^;&|]*" | sed -E 's/^[^r]*rm[[:space:]]+//' | tr ' ' '\n' | grep -vE '^-|^$|^[0-9]*[<>]' || true)
+  g_gate=""; g_rel=""; g_unres=""
+  while IFS= read -r t; do
+    [ -z "$t" ] && continue
+    t=${t//\"/}; t=${t//\'/}
+    _dg_resolve "$t"
+    if [ "$_dg_r" = ok ] && [ $cdbad = 1 ] && [[ $t != /* && $t != '$'* && $t != '~'* ]]; then _dg_r=gate; fi
+    case $_dg_r in
+      gate) g_gate="$g_gate $t" ;;
+      rel) g_rel="$g_rel $t" ;;
+      unres) g_unres="$g_unres $t" ;;
+    esac
+  done <<EOF
+$targets
+EOF
+  if [ -n "$g_gate$g_rel$g_unres" ]; then
+    reason="destructive-guard：已擋下 rm -rf。"
+    [ -n "$g_gate" ] && reason="阻塞：rm -rf 目標在專案與 temp 目錄之外（$(printf '%s' "$g_gate" | head -c 120)）。專案外的刪除不可逆，agent 不代為執行；請記成「阻塞：刪除專案外路徑」留給 Miyago，然後繼續做其他範圍內的事。"
+    [ -n "$g_rel" ] && reason="$reason rm -rf 目標是整個專案、.git 或含 ..（$(printf '%s' "$g_rel" | head -c 120)）。請改成專案內明確的子路徑（例如 ./build），或改用 temp 目錄。"
+    [ -n "$g_unres" ] && reason="$reason rm -rf 目標的變數無法解析（$(printf '%s' "$g_unres" | head -c 120)）。請改用字面路徑，或用 scratchpad 底下的路徑（也可在同一條指令內用 T=\$(mktemp -d) 建立再刪 \"\$T\"）。"
+    jq -n --arg r "$reason" \
+      '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
+    exit 0
   fi
-  [ -n "$bad" ] && reason="rm -rf 目標不在專案內或 temp 目錄：$(printf '%s' "$bad" | head -3 | tr '\n' ' ')"
 fi
 
-if [ -z "$reason" ]; then
-  if printf '%s' "$cmd" | grep -qE "${sep}git[[:space:]]+push([[:space:]][^;&|]*)?[[:space:]](--force([[:space:]]|=|$)|--force-with-lease|-f([[:space:]]|$)|\+[^[:space:]]+)"; then
-    reason="force push 會改寫遠端歷史"; dec=deny
-  elif printf '%s' "$cmd" | grep -qE "${sep}git[[:space:]]+push([[:space:]][^;&|]*)?[[:space:]](--delete|-d([[:space:]]|$)|:[^[:space:]]+)"; then
-    reason="會刪除遠端分支或 tag"; dec=deny
-  elif [ "$sql" = ask ]; then
-    reason="DROP / TRUNCATE 會永久刪資料"
-  elif [ "$sql" = askiv ]; then
-    reason="DROP INDEX / VIEW 會移除資料庫結構（不刪資料，可由定義重建）"
-  elif printf '%s' "$cmd" | grep -qE "${sep}sudo([[:space:]]|$)"; then
-    reason="規則禁止 sudo/root"
-  fi
+if printf '%s' "$cmd" | grep -qE "${sep}git[[:space:]]+push([[:space:]][^;&|]*)?[[:space:]](--force([[:space:]]|=|$)|--force-with-lease|-f([[:space:]]|$)|\+[^[:space:]]+)"; then
+  reason="force push 會改寫遠端歷史"
+elif printf '%s' "$cmd" | grep -qE "${sep}git[[:space:]]+push([[:space:]][^;&|]*)?[[:space:]](--delete|-d([[:space:]]|$)|:[^[:space:]]+)"; then
+  reason="會刪除遠端分支或 tag"
 fi
-
-[ -z "$reason" ] && exit 0
-if [ "$dec" = deny ]; then
-  jq -n --arg r "destructive-guard：已擋下（${reason}）。這類操作 agent 不代為執行，bypass 模式下也一樣；替代路徑：改成非 force 的推送（例如 revert 或新增 commit、不刪遠端分支），或由 Miyago 自己在 terminal 執行。" \
+if [ -n "$reason" ]; then
+  jq -n --arg r "阻塞：destructive-guard 已擋下（${reason}）。這類操作 agent 不代為執行，bypass 模式下也一樣；替代路徑：改成非 force 的推送（例如 revert 或新增 commit、不刪遠端分支），或把它記成「阻塞：${reason}」留給 Miyago，然後繼續做其他範圍內的事。" \
     '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
   exit 0
 fi
-jq -n --arg r "destructive-guard: ${reason}。先向 Miyago 說明 target、影響範圍與 rollback。" \
-  '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:$r}}'
+
+if [ "$sql" = unsure ]; then
+  reason="DROP / TRUNCATE 字樣出現在無法確認是否會執行的指令裡。若只是搜尋、測試名稱或文件文字，請把字樣從指令拿掉（例如把測試名稱改成不含 drop table 的寫法，或先寫進檔案再用 Read 讀）；若確實要執行，屬不可逆操作，請記成「阻塞：DROP / TRUNCATE 需要 Miyago 確認」並繼續做其他範圍內的事"
+elif printf '%s' "$cmd" | grep -qE "${sep}sudo([[:space:]]|$)"; then
+  reason="規則禁止 sudo/root。替代路徑：改用不需要 root 的做法（使用者層安裝、使用者自己的目錄、非特權 port），或記成「阻塞：需要 root 才能做 <事項>」並繼續做其他範圍內的事"
+elif [ "$sql" = soft ]; then
+  jq -n --arg m "[destructive-guard] DROP INDEX / VIEW 會移除資料庫結構（不刪資料，可由定義重建），已放行；請確認有保留定義。" '{systemMessage:$m}'
+  exit 0
+fi
+
+[ -z "$reason" ] && exit 0
+jq -n --arg r "destructive-guard：已擋下（${reason}）。" \
+  '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

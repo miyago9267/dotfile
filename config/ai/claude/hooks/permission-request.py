@@ -7,8 +7,8 @@
 1. 關卡類（R26）：force push、刪遠端 branch / tag、release / publish（shell_cmd.release_reason）、專案外的刪除（rm 等，
    cd 之後的相對路徑會跟著換；暫存目錄不算專案外）、bypass 旗標、改 settings 的權限設定。命中即 deny。
 2. Bash：把同一份 payload 餵給 pre-bash.sh 與 push-receipt-guard.py（與 settings 的 PreToolUse Bash 清單一致，
-   bash-write-tracker 只是記錄器不跑）；Edit 類跑 session-claim.sh pre。任一 guard 回 deny 或 ask 就不 allow：
-   ops-write-guard（production）與 secret-guard 的 deny 屬關卡類，回 deny 並要求記成阻塞；其他 guard 的 deny / ask 不輸出。
+   bash-write-tracker 只是記錄器不跑）；Edit 類跑 session-claim.sh pre。任一 guard 回 deny（或任何非 allow 的決定）就不 allow：
+   ops-write-guard（production）與 secret-guard 的 deny 屬關卡類，回 deny 並要求記成阻塞；其他 guard 的 deny 不輸出。
 3. 全部放行 -> allow。
 每個決定（含不輸出與例外）追加一行 JSON 到 ${PERMISSION_REQUESTS_LOG:-~/.claude/state/permission-requests.jsonl}。
 自身最多 3 秒（PERMISSION_REQUEST_BUDGET 可覆寫）；超時或例外不輸出，絕不默默 allow。hook timeout 到期時 Claude Code 會放行
@@ -81,9 +81,37 @@ def under(path: str, roots: list[str]) -> bool:
     return any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
 
 
-def resolve(word: str, cwd: str) -> str | None:
-    """展開 ~ 與 $HOME / $TMPDIR；還有其他變數或命令替換回傳 None（無法判斷）。"""
+ASSIGN = re.compile(
+    r"""(?:^|[\s;&|(])(?:export\s+)?([A-Za-z_]\w*)=("?\$\(\s*mktemp\b[^)]*\)"?|`[^`]*`|"[^"]*"|'[^']*'|[^\s;&|)]*)"""
+)
+
+
+def assigned_vars(cmd: str) -> dict[str, str]:
+    """同一指令內的變數賦值（R36）：mktemp 結果當成 temp 目錄底下的路徑，字面值照用，其餘不收（無法判斷）。"""
+    out: dict[str, str] = {}
+    for m in ASSIGN.finditer(cmd):
+        name, val = m.group(1), m.group(2)
+        if "mktemp" in val:
+            if "$(" in val or "`" in val:
+                ok = not re.search(r"(?:-p\b|--tmpdir|/)", re.sub(r"^.*?mktemp", "", val))
+                if ok:
+                    out[name] = os.path.join(tempfile.gettempdir(), "mktemp-var")
+                else:
+                    out.pop(name, None)
+            continue
+        val = val.strip("\"'")
+        if "$(" in val or "`" in val:
+            out.pop(name, None)
+        else:
+            out[name] = val
+    return out
+
+
+def resolve(word: str, cwd: str, env: dict[str, str] | None = None) -> str | None:
+    """展開 ~ 與 $HOME / $TMPDIR 與同一指令內賦值的變數；還有其他變數或命令替換回傳 None（無法判斷）。"""
     home = os.path.expanduser("~")
+    for k, v in (env or {}).items():
+        word = word.replace("${%s}" % k, v).replace("$" + k, v)
     w = word.replace("${HOME}", home).replace("$HOME", home)
     w = w.replace("${TMPDIR}", tempfile.gettempdir()).replace(
         "$TMPDIR", tempfile.gettempdir()
@@ -128,13 +156,14 @@ def gate_bash(cmd: str, cwd: str) -> str | None:
         return "改變權限模式（bypass 旗標）"
     if SETTINGS_JSON.search(cmd) and PERM_KEYS.search(cmd) and WRITE_HINT.search(cmd):
         return "修改 settings.json 的權限設定"
+    env = assigned_vars(cmd)
     project = os.path.realpath(cwd or ".")
     safe = [project] + tmp_roots()
     cur = project
     for argv in shell_cmd.effective(cmd):
         head, args = argv[0], argv[1:]
         if head == "cd" and args:
-            nxt = resolve(args[-1], cur)
+            nxt = resolve(args[-1], cur, env)
             cur = nxt if nxt else cur
         elif head == "git":
             _, sub, rest = shell_cmd.git_parts(args)
@@ -152,7 +181,7 @@ def gate_bash(cmd: str, cwd: str) -> str | None:
             else:
                 targets = [w for w in args if not w.startswith("-")]
             for t in targets:
-                p = resolve(t, cur)
+                p = resolve(t, cur, env)
                 if p is None or not under(p, safe):
                     return "專案外的刪除（%s %s）" % (head, t)
     return None
@@ -219,9 +248,9 @@ def guard_verdict(outs: list[dict]) -> tuple[str, str]:
     for o in outs:
         h = o.get("hookSpecificOutput") or {}
         d = h.get("permissionDecision")
-        if d in ("deny", "ask"):
+        if d and d != "allow":
             r = str(h.get("permissionDecisionReason") or "")
-            if d == "deny" and re.match(r"\s*(ops-write-guard|secret-guard)", r):
+            if d == "deny" and re.match(r"\s*(阻塞：)?\s*(ops-write-guard|secret-guard)", r):
                 return "gate", r[:200]
             return "defer", "guard %s：%s" % (d, r[:120])
         if o.get("decision") in ("block", "deny"):

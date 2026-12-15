@@ -2,7 +2,7 @@
 # PreToolUse(Bash) dispatcher：一個 bash process 依序跑八個 guard，取代六個獨立 hook（slack-zh 為新增）。
 # 每個 guard 是各自檔案裡的函式（檔案單獨執行時行為不變），在 subshell 內執行（fork，不另開 bash）。
 # 原本六個 hook 平行執行、由 Claude 合併結果；這裡用同樣的優先序：
-#   deny > ask > allow；同級取檔案順序第一個（auto-yes, git-add, commit-attribution, ops-write, destructive, secret, slack-zh, release）。
+#   deny > allow（任何 guard 都不回 ask，SPEC R35）；同級取檔案順序第一個（auto-yes, git-add, commit-attribution, ops-write, destructive, secret, slack-zh, release）。
 #   auto-yes 的 updatedInput 與 ops-write 的 systemMessage 與決定無關，會併入最後輸出。
 set -u
 if ! command -v jq >/dev/null 2>&1; then
@@ -41,13 +41,12 @@ INPUT=$input CMD=$cmd
 . "$D/slack-zh-guard.sh"
 . "$D/release-guard.sh"
 
-deny="" ask="" allow="" upd="" msgs=""
+deny="" allow="" upd="" msgs=""
 collect() { # output
   local o=$1
   [ -z "$o" ] && return 0
   case "$o" in
     *'"permissionDecision": "deny"'*) [ -z "$deny" ] && deny=$o ;;
-    *'"permissionDecision": "ask"'*) [ -z "$ask" ] && ask=$o ;;
     *'"permissionDecision": "allow"'*) [ -z "$allow" ] && allow=$o
       case "$o" in *'"updatedInput"'*) [ -z "$upd" ] && upd=$o ;; esac ;;
     *) msgs=$o ;;   # 只有 systemMessage
@@ -62,7 +61,7 @@ collect "$(guard_secret)"
 collect "$(guard_slack_zh)"
 collect "$(guard_release)"
 
-win=${deny:-${ask:-$allow}}
+win=${deny:-$allow}
 if [ -z "$win" ]; then
   [ -n "$msgs" ] && printf '%s\n' "$msgs"
   exit 0
