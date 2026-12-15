@@ -1642,7 +1642,7 @@
    "path": "config/ai/claude/hooks/cmd-rules-guard.sh",
    "layer": "block",
    "test": "config/ai/claude/hooks/tests/test_cmd_rules_guard.sh",
-   "origin": "agent-secret run 後印出環境、agent-secret put/rm、只為等待的背景或長 sleep 指令"
+   "origin": "agent-secret run 後印出環境、agent-secret put/rm、只為等待的背景或長 sleep 指令、codex exec 繞過 sandbox 或在 scratchpad 外實作（codex-agy-routing R3）"
   },
   {
    "id": "HK-040",

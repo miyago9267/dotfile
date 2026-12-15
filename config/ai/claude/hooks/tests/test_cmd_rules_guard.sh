@@ -67,6 +67,31 @@ run r14_ok_fg_tail_f none 'tail -f x.log'
 run r14_ok_mention none "echo 'sleep 30'"
 run r14_ok_plain none 'ls'
 
+# --- codex-agy-routing R3 ---
+SP=/private/tmp/claude-501/s/abc/scratchpad/wt
+run c3_bypass deny 'command codex exec --dangerously-bypass-approvals-and-sandbox "x"'
+run c3_full_access deny 'command codex exec --sandbox danger-full-access "x"'
+run c3_full_access_short deny 'command codex exec -s danger-full-access "x"'
+run c3_full_access_eq deny 'command codex exec --sandbox=danger-full-access "x"'
+run c3_full_access_config deny 'command codex exec -c sandbox_mode="danger-full-access" "x"'
+run c3_bypass_after_and deny 'cd /tmp && command codex exec -m gpt-6.3-astra --dangerously-bypass-approvals-and-sandbox "x"'
+run c3_cd_outside deny "command codex exec -m gpt-6.3-astra --sandbox workspace-write --cd $HOME/dotfile \"x\""
+run c3_cd_outside_short deny "command codex exec -s workspace-write -C $HOME/Project/Active/shoal \"x\""
+run c3_cd_var deny 'command codex exec --sandbox workspace-write --cd "$W" "x"'
+run c3_ok_cd_scratch none "command codex exec -m gpt-6.3-astra --sandbox workspace-write --cd $SP \"x\""
+run c3_ok_cd_tmp none 'command codex exec --sandbox workspace-write -C /tmp/wt "x"'
+run c3_ok_readonly_real_repo none "command codex exec --sandbox read-only --cd $HOME/dotfile \"x\""
+run c3_ok_profile_review none "command codex exec --ignore-user-config -p fast --cd $HOME/dotfile \"x\""
+run c3_ok_review_cmd none 'codex review'
+run c3_alias_bare deny 'codex exec --sandbox read-only "x"'
+run c3_alias_bare_after_and deny 'cd /tmp && codex exec -m gpt-6.3-astra "x"'
+run c3_alias_bare_env deny 'FOO=1 codex exec "x"'
+run c3_ok_full_path none '/opt/homebrew/bin/codex exec --sandbox read-only "x"'
+run c3_ok_command none 'command codex exec --sandbox read-only "x"'
+run c3_ok_mention none "echo 'command codex exec --sandbox danger-full-access'"
+run c3_ok_bare_mention none "echo 'codex exec x'"
+run c3_ok_other_tool none 'ls --sandbox danger-full-access'
+
 # 壞輸入：放行
 n=$((n + 1))
 out=$(printf 'not json' | bash "$HOOK" 2>/dev/null); rc=$?

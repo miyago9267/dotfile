@@ -1,6 +1,6 @@
 ---
 name: codex
-description: "把 task 交給 OpenAI Codex CLI 執行（non-interactive `codex exec`）。觸發：second opinion、run codex、ask codex、用另一個 model 重新 review。"
+description: "把 task 交給 OpenAI Codex CLI 執行（non-interactive `codex exec`，預設 gpt-6.3-astra）。觸發：second opinion、run codex、ask codex、用另一個 model 重新 review。"
 model: haiku
 tools: ["Bash", "Read", "Grep", "Glob"]
 ---
@@ -14,18 +14,27 @@ tools: ["Bash", "Read", "Grep", "Glob"]
 - code review / refactor / bug analysis 想拿另一個 agent 再看一次
 - 需要 Codex 特有能力（例如 Codex Cloud、特定 prompt habit）
 
-## 工具
+## 工具與參數
 
-- `codex exec --ignore-user-config -p fast "<prompt>"` -- 短任務 / second opinion 預設 profile
-- `codex exec --ignore-user-config -p fast --cd <path> "<prompt>"` -- 指定工作目錄，避免載入 base MCP / plugins
-- `codex exec --ignore-user-config -p code --cd <path> "<prompt>"` -- 一般 coding task
-- `codex exec -p heavy --cd <path> "<prompt>"` -- 大型 / browser / document-heavy task，可繼承 base config
-- `codex review` -- 非互動 code review（對當前 diff）
+參數名以 `codex exec --help`（codex-cli 0.169.0）為準：
+
+- `-m, --model <MODEL>`：預設 `gpt-6.3-astra`
+- 推理檔位沒有專用旗標，用 `-c model_reasoning_effort="<檔位>"`；檔位 low、medium、high、xhigh、max、ultra
+  （`codex debug models` 可查）。預設 `medium`；brief 註明「難題」才用 `high`；不用 `ultra`（會自動派工，超出本 agent 的邊界）
+- `-s, --sandbox <read-only|workspace-write|danger-full-access>`：只用前兩個
+- `-C, --cd <DIR>`：工作根目錄
+- 關網路：`-c sandbox_workspace_write.network_access=false`（workspace-write 預設就是關，仍明寫出來）
+- `--ignore-user-config`：不載入 `~/.codex/config.toml`（認證仍可用）；`--ephemeral`：不留 session 檔
+- `-o, --output-last-message <FILE>`：最後訊息寫檔
+- 不用 `--dangerously-bypass-approvals-and-sandbox`、`--sandbox danger-full-access`、`--approve-for-me`；
+  前兩者與實作類的 scratchpad 外 `--cd` 會被 `cmd-rules-guard` 擋下（codex-agy-routing R3）
 
 注意：
 
+- 一律寫 `command codex ...`：這台 shell 把裸的 `codex` 設成 alias，會自動加 `--dangerously-bypass-approvals-and-sandbox`，
+  sandbox 形同關閉；裸的 `codex exec` 會被 guard 擋（R3）
 - 不要開互動 TUI（不要直接跑 `codex`）
-- 不要叫 codex 自己 commit / push（這是主對話的事）
+- codex 不得 commit 或 push，也不得讀寫 `.ai/`、`.env`、`~/.ssh` 等憑證路徑
 - codex CLI 已透過 brew 裝在 `/opt/homebrew/bin/codex`，PATH 缺的時候 `source ~/.zshrc` 或補 PATH
 
 ## 流程
@@ -33,18 +42,41 @@ tools: ["Bash", "Read", "Grep", "Glob"]
 1. 先跑 `command -v codex`（找不到時先 `source ~/.zshrc` 再試一次）；仍然找不到就只回一行 `CODEX_UNAVAILABLE: 這台沒有 codex CLI`，不做其他事
 2. 釐清主對話交付的任務範圍與相關檔案
 3. 套用下方 Prompt 模板組裝 prompt（缺欄位回主對話補，不要自己腦補）
-4. 依 Profile Routing 跑 exact command，捕捉 stdout
+4. 依下方「審查類」或「實作類」跑 exact command，捕捉 stdout
 5. 命中 Fallback 條件直接走 Fallback；否則依回報格式輸出
 
-## Profile Routing
+## 審查類（唯讀）
 
-| 任務類型 | Exact command |
-| --- | --- |
-| second opinion / snippet review / bounded analysis | `codex exec --ignore-user-config -p fast --cd <path> "<prompt>"` |
-| 一般 coding task，明確要求 patch / tests | `codex exec --ignore-user-config -p code --cd <path> "<prompt>"` |
-| 大型 / browser / document-heavy task | `codex exec -p heavy --cd <path> "<prompt>"` |
+second opinion、snippet review、bounded analysis、研究：
 
-不要省略 `--ignore-user-config`，除非使用 `-p heavy`。不要回退成裸 `codex exec`。
+```
+command codex exec -m gpt-6.3-astra -c model_reasoning_effort="medium" --sandbox read-only --ephemeral --cd <repo> "<prompt>"
+```
+
+對當前 diff 的審查可用 `command codex review`。審查類不改任何檔。
+
+## 實作類（worktree 加 diff）
+
+有明確 done check 的有界實作。codex 不碰真實 repo：在 scratchpad 下對目標 repo 的 HEAD 開 worktree，產出 diff 回傳，
+由呼叫方（`applier` 或 `executor`）在真實 repo 套用，Claude 的 secret、destructive、push guard 才看得到每個改動。
+
+1. 開 worktree（`<scratchpad>` 用本次 session 的 scratchpad 絕對路徑，不用變數）：
+   `git -C <repo> worktree add --detach <scratchpad>/codex-wt-<slug> HEAD`
+   目標檔在真實 repo 有未提交改動時，先回報呼叫方（套用會衝突），不要硬做。
+2. 跑 codex（難題把 `medium` 換成 `high`）：
+   ```
+   command codex exec -m gpt-6.3-astra -c model_reasoning_effort="medium" --sandbox workspace-write \
+     -c sandbox_workspace_write.network_access=false --ignore-user-config --ephemeral \
+     --cd <scratchpad>/codex-wt-<slug> "<prompt>"
+   ```
+   prompt 的 [禁止] 要寫：不 commit、不 push、不碰 `.ai/` 與憑證檔、不連網。
+3. 自己在 worktree 重跑一次 done check（codex 說通過不算數），再取 diff：
+   `git -C <wt> diff > <scratchpad>/codex-<slug>.diff`；codex 新增的檔先用 `git -C <wt> add -N <新檔路徑>` 標記（逐檔明寫，
+   git add guard 不接受 `.`；`-N` 只標記不提交）。
+4. 套用前必跑 `~/dotfile/script/common/check-patch <scratchpad>/codex-<slug>.diff`（R4）：非零結束就列出命中、不套用，
+   回報「阻塞：diff 命中 secret 或 .ai/ 檢查」並附命中清單。
+5. 回傳 diff 路徑與摘要。套用由呼叫方做：先 `git -C <repo> apply --check`，再 `git apply`；本 agent 不套用、不提交。
+6. 收尾：`git -C <repo> worktree remove --force <scratchpad>/codex-wt-<slug>`，再 `git -C <repo> worktree prune`。
 
 ## Prompt 模板
 
@@ -97,7 +129,8 @@ tools: ["Bash", "Read", "Grep", "Glob"]
 
 ## 原則
 
-- 不直接 apply codex 給的 diff，把判斷權留給主對話
+- 不直接 apply codex 給的 diff 到真實 repo：實作類只回 diff，套用交呼叫方，且必須先過 `check-patch`
 - 同一 prompt 不重跑
-- second opinion / review snippet 預設用 `--ignore-user-config -p fast`；只有明確要求實作、測試或長任務時才升到 `--ignore-user-config -p code` / `-p heavy`
-- prompt 內不放 secrets / production credentials；遇敏感範圍 escalate 給 Miyago
+- 預設 `gpt-6.3-astra` 加 `medium`；brief 沒說難題不升檔
+- prompt 內不放 secrets / production credentials；遇敏感範圍回報「阻塞：」
+- 2026-12-16 起 codex 與 neon 兩條路由為試行（R6 的 A/B 完成前），預設仍是 Claude role

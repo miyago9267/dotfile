@@ -53,3 +53,17 @@ priority: medium
 ## Open Questions
 
 - A/B 用哪 3 個任務？沒指定時，從 shoal 與 dotfile 近期 backlog 各挑一個實作、加一個審查。
+
+## R2 實測
+
+2026-12-16，codex-cli 0.169.0，scratch repo（scratchpad 下的假 repo，一個 `add` 函式加一個測試），任務：新增 `mul(a, b)` 與 `test_mul`。
+
+流程：`git worktree add --detach` 開在 scratchpad → `command codex exec -m gpt-6.3-astra -c model_reasoning_effort="medium" --sandbox workspace-write -c sandbox_workspace_write.network_access=false --ignore-user-config --ephemeral --cd <worktree>` → `git diff` → `check-patch`（ok）→ 在假 repo `git apply --check` 與 `git apply` → `python3 test_calc.py` 2 項通過。
+
+結論：
+
+- 啟動橫幅顯示 `sandbox: workspace-write [workdir, /tmp, $TMPDIR]`、`reasoning effort: medium`、`approval: never`；任務內要求的 `curl -sI https://example.com` 失敗（exit 6，DNS 解析失敗），網路關閉生效。這個 sandbox 仍可寫 `/tmp` 與 `$TMPDIR`，所以 worktree 以外並非完全不可寫。
+- codex 只改了指定的兩個檔；耗時約 45 秒、28,877 tokens。diff 乾淨套用，沒有 commit。
+- 發現：這台 shell 有 `alias codex='codex --dangerously-bypass-approvals-and-sandbox'`（`config/zsh/alias.sh:27`），agent 的 Bash 也吃得到，裸的 `codex exec` 會讓 `--sandbox` 形同無效（第一次試跑的 `time` 輸出就帶出展開後的旗標）。因此 codex.md 一律寫 `command codex`，R3 的 guard 也擋裸的 `codex exec`。
+- `git add -N .` 被 git-add-guard 擋，新增檔要逐檔 `git add -N <path>`；codex.md 已寫明。
+- 未涵蓋：codex 內部寫 `.ai/` 或讀憑證路徑的行為（sandbox 讀取不受限），只靠 prompt 禁止加上 `check-patch` 事後檢查。

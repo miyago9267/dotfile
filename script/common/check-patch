@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""套用 codex 回傳的 diff 前的檢查（codex-agy-routing R4）。
+
+用法：check-patch [diff 檔]（省略或 - 時讀 stdin）。
+檢查 diff 的路徑與新增行：命中 secret 樣式或 `.ai/` 路徑就列出命中（只印規則名、路徑與行號，不印內容）並 exit 1；
+乾淨 exit 0；讀不到輸入 exit 2。
+"""
+import re
+import sys
+
+PATH_RULES = [
+    (r"(^|/)\.ai/", ".ai/ 路徑"),
+    (r"(^|/)\.env(\.|$)", ".env 檔"),
+    (r"(^|/)(id_rsa|id_ed25519|id_ecdsa)(\.pub)?$", "ssh 私鑰檔"),
+    (r"\.(pem|key|p12|pfx|age)$", "金鑰或憑證檔"),
+    (r"(^|/)(secrets|\.ssh|\.aws|\.kube)/", "憑證目錄"),
+]
+LINE_RULES = [
+    (r"-----BEGIN [A-Z ]*PRIVATE KEY-----", "私鑰區塊"),
+    (r"\bAKIA[0-9A-Z]{16}\b", "AWS access key"),
+    (r"\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}", "GitHub token"),
+    (r"\bgithub_pat_[A-Za-z0-9_]{30,}", "GitHub token"),
+    (r"\bglpat-[A-Za-z0-9_-]{16,}", "GitLab token"),
+    (r"\bxox[abprs]-[A-Za-z0-9-]{10,}", "Slack token"),
+    (r"\bsk-[A-Za-z0-9_-]{24,}", "API key（sk-）"),
+    (r"\bAIza[0-9A-Za-z_-]{35}\b", "Google API key"),
+    (r"(?i)\b(password|passwd|secret|token|api[_-]?key)\b[\"']?\s*[:=]\s*[\"'][^\"'\s$]{12,}[\"']", "疑似寫死的憑證值"),
+]
+PATH_RES = [(re.compile(p), n) for p, n in PATH_RULES]
+LINE_RES = [(re.compile(p), n) for p, n in LINE_RULES]
+
+
+def scan(text: str) -> list[str]:
+    hits, path, lineno = [], "?", 0
+    for raw in text.splitlines():
+        if raw.startswith("diff --git "):
+            m = re.match(r"diff --git a/(.*) b/(.*)$", raw)
+            path = m.group(2) if m else "?"
+            for rx, name in PATH_RES:
+                if rx.search(path) or (m and rx.search(m.group(1))):
+                    hits.append(f"{name}: {path}")
+            continue
+        if raw.startswith("+++ "):
+            p = raw[4:].split("\t")[0]
+            if p != "/dev/null":
+                path = p[2:] if p.startswith("b/") else p
+            continue
+        if raw.startswith("@@"):
+            m = re.search(r"\+(\d+)", raw)
+            lineno = int(m.group(1)) - 1 if m else 0
+            continue
+        if raw.startswith("+") and not raw.startswith("+++"):
+            lineno += 1
+            for rx, name in LINE_RES:
+                if rx.search(raw):
+                    hits.append(f"{name}: {path}:{lineno}")
+        elif not raw.startswith("-"):
+            lineno += 1
+    return hits
+
+
+def main() -> int:
+    arg = sys.argv[1] if len(sys.argv) > 1 else "-"
+    try:
+        text = sys.stdin.read() if arg == "-" else open(arg, encoding="utf-8", errors="replace").read()
+    except OSError as e:
+        print(f"check-patch: 讀不到輸入（{e}）", file=sys.stderr)
+        return 2
+    hits = scan(text)
+    if hits:
+        print("check-patch: diff 命中下列項目，不要套用；移除該內容後重新產生 diff，或記成「阻塞：」並回報：")
+        print("\n".join(sorted(set(hits))))
+        return 1
+    print("check-patch: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

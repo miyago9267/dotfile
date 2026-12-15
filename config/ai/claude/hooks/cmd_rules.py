@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""PreToolUse(Bash) 的指令規則（SPEC R12、R13、R14），由 cmd-rules-guard.sh 呼叫。
+"""PreToolUse(Bash) 的指令規則（SPEC R12、R13、R14、codex-agy-routing R3），由 cmd-rules-guard.sh 呼叫。
 
 用法：python3 cmd_rules.py <background 0|1>，指令從 stdin 讀；違規時印一行原因，沒有則無輸出。
 - R12：`agent-secret run NAME --` 後面接會把 secret 印出來的指令（echo、printf、env、printenv、set、export、declare、tee、
   輸出 redirect，或 bash -c / sh -c / eval 的字串內有這些）。
 - R13：agent-secret put|rm|delete|set。
 - R14：背景指令只由 sleep、tail -f、watch、sleep 迴圈組成，或前景只有 sleep 且總長 10 秒以上。
+- codex R3：裸的 `codex exec`（shell alias 會偷加 bypass）、`codex exec` 帶 --dangerously-bypass-approvals-and-sandbox、sandbox danger-full-access，或實作類
+  （--sandbox workspace-write）的 --cd 不在 scratchpad 的 worktree。
 解析交給 shell_cmd.effective()；內部出錯 exit 3，呼叫端放行（這三條不是安全邊界）。
 """
 from __future__ import annotations
@@ -103,11 +105,56 @@ def wait_reason(argvs: list[list[str]], background: bool) -> str | None:
     return None
 
 
+SCRATCH = re.compile(r"^(?:/private)?/tmp/|/scratchpad/|^/var/folders/|^/private/var/folders/")
+
+
+def _opt(args: list[str], long: str, short: str | None = None) -> str | None:
+    """取 `--long V`、`--long=V`、`-s V` 的 V；沒有回 None。"""
+    for i, w in enumerate(args):
+        if w == long or (short and w == short):
+            return args[i + 1] if i + 1 < len(args) else ""
+        if w.startswith(long + "="):
+            return w.split("=", 1)[1]
+    return None
+
+
+BARE_CODEX = re.compile(r"(?:^|[;&|(\n])\s*(?:[A-Za-z_]\w*=\S*\s+)*codex\s+(?:\S+\s+)*?exec\b")
+
+
+def codex_reason(argvs: list[list[str]], cmd: str = "") -> str | None:
+    if BARE_CODEX.search(cmd):
+        return (
+            "codex-R3 裸的 codex 在這台 shell 是 alias，會自動加上 --dangerously-bypass-approvals-and-sandbox 而繞過 sandbox。"
+            "改寫成 command codex exec ...（或 /opt/homebrew/bin/codex exec ...），並照 codex.md 帶 --sandbox 與 --cd"
+        )
+    for a in argvs:
+        if shell_cmd._base(a[0]) != "codex" or "exec" not in a[1:]:
+            continue
+        args = a[1:]
+        how = (
+            "實作改走 scratchpad 下的 git worktree：codex exec -m gpt-6.3-astra --sandbox workspace-write "
+            "--cd <scratchpad 內的 worktree 絕對路徑> ...，跑完回傳 git -C <worktree> diff 由 Claude role 套用；"
+            "審查類改用 --sandbox read-only"
+        )
+        if "--dangerously-bypass-approvals-and-sandbox" in args:
+            return "codex-R3 codex exec 不得帶 --dangerously-bypass-approvals-and-sandbox（Claude 的 guard 看不到 codex 內部動作）。" + how
+        sandbox = _opt(args, "--sandbox", "-s")
+        if "danger-full-access" in (sandbox or "") or any(
+            "danger-full-access" in w for w in args if "sandbox_mode" in w
+        ):
+            return "codex-R3 codex exec 不得使用 danger-full-access sandbox。" + how
+        if sandbox == "workspace-write":
+            cd = _opt(args, "--cd", "-C")
+            if cd is not None and not SCRATCH.search(cd.rstrip("/") + "/"):
+                return f"codex-R3 實作類 codex exec 的 --cd（{cd}）不在 scratchpad 的 worktree 內。" + how
+    return None
+
+
 def main() -> None:
     cmd = sys.stdin.read()
     background = len(sys.argv) > 1 and sys.argv[1] == "1"
     argvs = [a for a in shell_cmd.effective(cmd) if a]
-    why = secret_reason(argvs) or wait_reason(argvs, background)
+    why = secret_reason(argvs) or codex_reason(argvs, cmd) or wait_reason(argvs, background)
     if why:
         print(why)
 
