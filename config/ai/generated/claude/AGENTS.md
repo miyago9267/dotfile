@@ -265,10 +265,10 @@
   contract 衝突時以 shared contract 為準。
 - Named roles（`scout`、`applier`、`executor`、`plan-critic`、`verifier`、
   `security-reviewer`、`security-executor`、`watcher`、`researcher`）忽略本段，
-  只做被指派的工作，不再派 subagent。
+  只做被指派的工作，派工只依 role 檔的矩陣。
 - Main session 保留 framing、Plan、approval、integration 與最終判斷。每次派
-  agent 前寫清楚 `scope | stop condition | output cap`；child 不再派 child；
-  named role 不指定 `model`。
+  agent 前寫清楚 `scope | stop condition | output cap`；named role 不指定
+  `model`。
 - Risk trigger（security/credential、production、external mutation、不可逆操作、
   data migration、Miyago 明確要求獨立 review）：實作前用 `plan-critic` 審 Plan
   並取得 Miyago 核准，完成後用 fresh `verifier` 驗一次。其餘由 main 自己跑一次

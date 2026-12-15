@@ -535,7 +535,7 @@
   {
    "id": "CL-011",
    "file": "config/ai/claude/AGENTS.md",
-   "text_sha": "c28a95c9baaa",
+   "text_sha": "8b26e2a63aae",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
@@ -544,7 +544,7 @@
   {
    "id": "CL-012",
    "file": "config/ai/claude/AGENTS.md",
-   "text_sha": "30e7c5564024",
+   "text_sha": "2fb2de69e5cb",
    "layer": "block",
    "enforcer": "config/ai/claude/hooks/agent-dispatch-guard.py",
    "test": "config/ai/claude/hooks/tests/test_agent_dispatch_guard.sh",
