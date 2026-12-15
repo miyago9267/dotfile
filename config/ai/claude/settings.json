@@ -137,6 +137,11 @@
             "type": "command",
             "command": "bash ~/dotfile/config/ai/claude/hooks/session-claim.sh pre",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 ~/dotfile/config/ai/claude/hooks/hook-compile-guard.py",
+            "timeout": 5
           }
         ]
       },
@@ -265,6 +270,16 @@
           {
             "type": "command",
             "command": "bash ~/dotfile/config/ai/claude/hooks/git-push-ci-reminder.sh",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/dotfile/config/ai/claude/hooks/agent-dispatch-guard.py post",
             "timeout": 5
           }
         ]

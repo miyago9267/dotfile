@@ -15,6 +15,11 @@ R22：最後一段（去掉 code、引用）結尾若是「要我…嗎」「要
 R23 排除：等使用者做只有他能做的事（跑完／建好…跟我說一聲）、本回合用過 AskUserQuestion、使用者本回合要選項或方案、
 「阻塞：」開頭且原因屬 R26 關卡或只有 Miyago 知道的事實。
 R31：本回合有 hook deny 的 tool_result 時，句型再加上「要不要一起提交／推送／開 MR」。
+R17：改過非文件檔、驗證過、但目標檔仍有未提交改動，且 repo 的 origin 屬 miyago9267，報「已驗證但未提交」。
+R18：回覆前兩段（去 code、引用）出現道歉用語就報。
+R19：回覆有 emoji 而使用者本回合 prompt 沒有 emoji、也沒提 emoji／表情符號，就報。
+R33：回覆斷言原因或現況（原因是、目前是…），本回合零工具呼叫，且該句沒有標推論，就報。
+R32（SubagentStop）：shoal role、neon、codex 的最後回報沒有「證據」區塊，擋一次。
 """
 
 from __future__ import annotations
@@ -251,6 +256,115 @@ def handoff_hit(text: str, user_text: str, entries: list[dict], zh) -> str | Non
     return None
 
 
+# ---- R17 / R18 / R19 / R32 / R33 ----
+
+APOLOGY = re.compile(r"抱歉|對不起|我的疏失|我的錯|請原諒")
+# 規格寫 U+2600–27BF，但 ✓ ✗ ✦ ★ ☑ 這類符號常當標記用，不算 emoji；只留 pictograph 與 ✅ ❌ ✨ ❗ ❓ ❤
+EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u2604\u2607-\u260F\u2613-\u26FF\u2705\u2728\u274C\u274E\u2753-\u2755\u2757\u2764]")
+EMOJI_ASKED = re.compile(r"emoji|表情符號", re.I)
+ASSERT = re.compile(r"原因是|是因為|目前是|已經是|一定是|實際上")
+# 只管系統現況：句子要有 code span、路徑或英文識別字；教學、閒聊、情緒回覆的「是因為」不算
+SYSTEM_TOKEN = re.compile(r"`[^`\n]+`|[A-Za-z.~][\w.~-]*[/_][\w./~-]+|\b\w+\.(?:py|sh|md|json|ya?ml|toml|ts|js|go|conf)\b")
+HEDGE = re.compile(r"推論|可能|記憶中")
+NO_COMMIT = re.compile(r"先別提交|先不要提交|不要提交|別提交|不用提交|先別 ?commit|不要 ?commit|別 ?commit|don'?t commit", re.I)
+EVIDENCE = re.compile(
+    r"^[ \t]*#{1,6}[ \t]*[^\n]*證據|^[^\n]*\*\*[^*\n]*證據[^*\n]*\*\*|"
+    r"^[ \t]*(?:[-*][ \t]+|\d+[.)][ \t]*)?證據(?:[^\n]{0,10}$|[:：])",
+    re.M,
+)
+EVIDENCE_ROLES = {
+    "scout", "applier", "executor", "verifier", "plan-critic", "researcher", "watcher",
+    "security-reviewer", "security-executor", "neon", "codex",
+}
+UNAVAILABLE = re.compile(r"_UNAVAILABLE|NEON_FAILED")
+DOC_SUFFIXES = (".md", ".txt")
+GIT_BUDGET = 3.0
+
+
+def apology_hit(text: str, zh) -> str | None:
+    paras = [p for p in re.split(r"\n\s*\n", zh.clean(text)) if p.strip()][:2]
+    m = APOLOGY.search("\n".join(paras))
+    return m.group(0) if m else None
+
+
+def emoji_hit(text: str, user_text: str, zh) -> str | None:
+    m = EMOJI.search(zh.clean(text))
+    if not m or EMOJI.search(user_text or "") or EMOJI_ASKED.search(user_text or ""):
+        return None
+    return m.group(0)
+
+
+def assertion_hit(text: str, entries: list[dict], zh, user_text: str = "") -> str | None:
+    """本回合零工具呼叫時，回傳第一句沒標推論的斷言句前 30 字；使用者貼了指令輸出的回合不算。"""
+    if user_text.lstrip().startswith("<bash-") or any(True for _ in tool_uses(entries)):
+        return None
+    for sent in re.split(r"(?<=[。！？!?])|\n", re.sub(r"```.*?```", "", text, flags=re.S)):
+        if ASSERT.search(zh.clean(sent)) and not HEDGE.search(sent) and SYSTEM_TOKEN.search(sent):
+            return sent.strip()[:30]
+    return None
+
+
+def has_evidence(text: str) -> bool:
+    return bool(EVIDENCE.search(re.sub(r"```.*?```", "", text, flags=re.S)))
+
+
+def evidence_missing(payload: dict, text: str) -> bool:
+    role = str(payload.get("agent_type") or "").strip().lower()
+    role = role[6:] if role.startswith("shoal:") else role
+    if role not in EVIDENCE_ROLES or not text.strip():
+        return False
+    if UNAVAILABLE.search(text) and len(text) < 300:
+        return False
+    return not has_evidence(text)
+
+
+def _git(args: list[str], cwd: str, deadline: float) -> str | None:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        return None
+    try:
+        p = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=min(left, 1.5))
+    except Exception:
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
+def uncommitted_hit(text: str, user_text: str, entries: list[dict], ce, session: str) -> list[str] | None:
+    """已驗證、改過非文件檔、且這些檔在 miyago9267 的 repo 仍有未提交改動時，回傳檔案清單。"""
+    if ce.BLOCKED.match(text) or NO_COMMIT.search(user_text or ""):
+        return None
+    writes = ce.load_bash_writes(session)
+    last_edit, last_verify, _targets, _ = ce.classify(entries[::-1], writes)
+    if last_edit < 0 or last_verify <= last_edit:
+        return None
+    paths: list[str] = []
+    for b in tool_uses(entries[::-1]):
+        inp = b.get("input") or {}
+        if b.get("name") in ce.EDIT_TOOLS:
+            paths.append(str(inp.get("file_path") or inp.get("notebook_path") or ""))
+        elif b.get("id") in writes:
+            paths.extend(writes[b["id"]])
+    paths = [p for p in dict.fromkeys(paths) if p.startswith("/") and not p.lower().endswith(DOC_SUFFIXES)]
+    deadline = time.monotonic() + GIT_BUDGET
+    by_repo: dict[str, list[str]] = {}
+    for p in paths:
+        d = os.path.dirname(p)
+        while d and not os.path.isdir(d) and d != "/":
+            d = os.path.dirname(d)
+        top = _git(["rev-parse", "--show-toplevel"], d, deadline)
+        if top:
+            by_repo.setdefault(top.strip(), []).append(p)
+    dirty: list[str] = []
+    for top, files in by_repo.items():
+        url = _git(["remote", "get-url", "origin"], top, deadline)
+        if not url or "miyago9267" not in url:
+            continue
+        st = _git(["status", "--porcelain", "--", *files], top, deadline)
+        if st and st.strip():
+            dirty.extend(os.path.basename(f) for f in files)
+    return dirty or None
+
+
 # ---- state ----
 
 
@@ -323,6 +437,60 @@ def gate(payload: dict) -> str | None:
             )
         )
     found = [r for r in results if r]
+    if sub and not active and evidence_missing(payload, text):
+        found.append(
+            (
+                "evidence",
+                "stop-gate",
+                "回報沒有「證據」區塊。結尾補一段「證據」：每個事實列出處（path:line、跑過的指令或 URL），"
+                "沒查證的標「推論」或「未查證」；補完直接再回報一次。",
+            )
+        )
+    if not sub and not active:
+        sess = str(session)
+        if turn_id is not None:
+            try:
+                files = uncommitted_hit(text, user_text, entries, ce, sess)
+            except Exception as e:
+                log_error(f"R17 {type(e).__name__}: {e}")
+                files = None
+            if files:
+                found.append(
+                    (
+                        "uncommitted",
+                        "stop-gate",
+                        f"已驗證但未提交：{'、'.join(files[:5])}。Miyago 自己的 repo 改完驗證過就直接提交並推送目前分支；"
+                        "先用明確路徑 git add 再 commit，不要停在這裡等人。",
+                    )
+                )
+            hit = emoji_hit(text, user_text, zh)
+            if hit:
+                found.append(
+                    (
+                        "emoji",
+                        "stop-gate",
+                        "回覆含 emoji，但使用者本回合沒有用也沒要求。拿掉 emoji，語氣靠文字表達。",
+                    )
+                )
+            hit = assertion_hit(text, entries, zh, user_text)
+            if hit:
+                found.append(
+                    (
+                        "assert",
+                        "stop-gate",
+                        f"本回合沒有任何工具呼叫，卻斷言原因或現況（「{hit}」）。先用工具查證再說；"
+                        "查不了就在該句標「推論」或「記憶中記載」。",
+                    )
+                )
+        hit = apology_hit(text, zh)
+        if hit:
+            found.append(
+                (
+                    "apology",
+                    "stop-gate",
+                    f"前兩段出現道歉用語「{hit}」。出事直接講原因與解法，不道歉；檢討只寫進 agent 自己的紀錄。",
+                )
+            )
     if not sub and not active and not any(r[0] == "goal" for r in found):
         hit = handoff_hit(text, user_text, entries, zh)
         if hit:

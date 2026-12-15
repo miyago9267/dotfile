@@ -20,6 +20,9 @@ def tool(name, inp, result=None, err=False):
         rows.append({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{len(rows)-1}", "content": result, "is_error": err}]}})
 for k in kinds:
     if k == "edit": tool("Edit", {"file_path": "/x/foo.py"}, "ok")
+    if k.startswith("edit:"): tool("Edit", {"file_path": k[5:]}, "ok")
+    if k == "verify": tool("Bash", {"command": "pytest -q"}, "1 passed")
+    if k == "read": tool("Read", {"file_path": "/x/foo.py"}, "ok")
     if k == "deny": tool("Bash", {"command": "git add ."}, "PreToolUse:Bash hook error: git add guard: use explicit paths", True)
     if k == "ask": tool("AskUserQuestion", {"questions": []}, "ok")
 open(path, "w").write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
@@ -33,8 +36,8 @@ run() {
 }
 expect_block() { # 名稱 輸出 [必含字串...]
   local n=$1 out=$2; shift 2
-  printf '%s' "$out" | grep -q '"decision": *"block"' || { echo "FAIL $n：應該擋 -> $out"; fail=1; return; }
-  for s in "$@"; do printf '%s' "$out" | grep -q -- "$s" || { echo "FAIL $n：reason 缺少 $s -> $out"; fail=1; }; done
+  printf '%s' "$out" | grep -q '"decision": *"block"' || { echo "FAIL ${n}：應該擋 -> $out"; fail=1; return; }
+  for s in "$@"; do printf '%s' "$out" | grep -q -- "$s" || { echo "FAIL ${n}：reason 缺少 $s -> $out"; fail=1; }; done
 }
 expect_pass() { [ -z "$2" ] || { echo "FAIL $1：應該放行 -> $2"; fail=1; }; }
 
@@ -129,5 +132,91 @@ cp "$HOOKS/stop-gate.py" "$HOOKS/completion-evidence-guard.py" "$HOOKS/zh-tw-gua
 printf 'import sys\nsys.exit(1)\n' > "$T/goal-handoff-guard.py"
 o=$(python3 -c 'import json; print(json.dumps({"transcript_path":"'"$T"'/plain.jsonl","session_id":"c1","hook_event_name":"Stop","last_assistant_message":"已完成。"}))' | python3 "$T/stop-gate.py" 2>/dev/null)
 expect_block check_exception "$o" "goal-handoff-guard.py" "例外"
+
+# --- R33：零工具呼叫斷言現況 ---
+mk r33_none.jsonl a1 "為什麼 hook 沒擋"
+mk r33_tool.jsonl a2 "為什麼 hook 沒擋" read
+o=$(run r33_none.jsonl '原因是 `stop-gate.py` 沒有註冊，所以沒擋。' 0 Stop r33a); expect_block r33_block "$o" "沒有任何工具呼叫" "推論"
+o=$(run r33_tool.jsonl '原因是 `stop-gate.py` 沒有註冊，所以沒擋。' 0 Stop r33b); expect_pass r33_with_tool "$o"
+o=$(run r33_none.jsonl '推論：原因是 `stop-gate.py` 沒有註冊。' 0 Stop r33c); expect_pass r33_hedged "$o"
+o=$(run r33_none.jsonl '可能是因為 `stop-gate.py` 沒有註冊。' 0 Stop r33d); expect_pass r33_maybe "$o"
+o=$(run r33_none.jsonl '記憶中記載目前是 `stop-gate.py` 負責。' 0 Stop r33e); expect_pass r33_memory "$o"
+o=$(run r33_none.jsonl '這是教學：你會痛是因為在乎，不是壞事。' 0 Stop r33f); expect_pass r33_chat_no_token "$o"
+
+# --- R18：前兩段道歉 ---
+mk r18.jsonl c1 "做 X" read
+o=$(run r18.jsonl '抱歉，剛才弄錯了。
+
+已修好。' 0 Stop r18a); expect_block r18_block "$o" "道歉"
+o=$(run r18.jsonl '已修好。
+
+第二段說明。
+
+抱歉晚了。' 0 Stop r18b); expect_pass r18_third_para "$o"
+o=$(run r18.jsonl '已修好，這次不用說「抱歉」這種話。' 0 Stop r18c); expect_pass r18_quoted "$o"
+
+# --- R19：emoji ---
+mk r19.jsonl d1 "做 X" read
+mk r19b.jsonl d2 "請用 emoji 回覆" read
+mk r19c.jsonl d3 "做 X 😀" read
+o=$(run r19.jsonl '已完成 😅' 0 Stop r19a); expect_block r19_block "$o" "emoji"
+o=$(run r19b.jsonl '已完成 😅' 0 Stop r19b); expect_pass r19_asked "$o"
+o=$(run r19c.jsonl '已完成 😅' 0 Stop r19c); expect_pass r19_user_used "$o"
+o=$(run r19.jsonl '已完成 ✓ 測試全過' 0 Stop r19d); expect_pass r19_check_mark "$o"
+o=$(run r19.jsonl '指令是 `echo 😅`，已完成' 0 Stop r19e); expect_pass r19_in_code "$o"
+
+# --- R17：已驗證但未提交 ---
+mkrepo() { # 目錄 origin
+  mkdir -p "$1"; git -C "$1" init -q; git -C "$1" remote add origin "$2"
+  printf 'x=1\n' > "$1/foo.py"; printf 'doc\n' > "$1/a.md"
+  git -C "$1" add . && git -C "$1" -c user.name=t -c user.email=t@t commit -qm init
+  printf 'x=2\n' > "$1/foo.py"; printf 'doc2\n' > "$1/a.md"
+}
+mkrepo "$T/own" git@github.com:miyago9267/demo.git
+mkrepo "$T/other" git@github.com:someone/demo.git
+mk r17.jsonl e1 "改 foo" "edit:$T/own/foo.py" verify
+mk r17o.jsonl e2 "改 foo" "edit:$T/other/foo.py" verify
+mk r17u.jsonl e3 "改 foo" "edit:$T/own/foo.py"
+mk r17d.jsonl e4 "改 doc" "edit:$T/own/a.md" verify
+mk r17n.jsonl e5 "改 foo，先別 commit" "edit:$T/own/foo.py" verify
+o=$(run r17.jsonl '已改好，測試全過。' 0 Stop r17a); expect_block r17_block "$o" "已驗證但未提交" "foo.py"
+o=$(run r17o.jsonl '已改好，測試全過。' 0 Stop r17b); expect_pass r17_other_owner "$o"
+o=$(run r17u.jsonl '已改好。' 0 Stop r17c); expect_block r17_unverified_reports_completion "$o" "沒有驗證"
+printf '%s' "$o" | grep -q "已驗證但未提交" && { echo "FAIL r17_unverified 不該報未提交"; fail=1; }
+o=$(run r17d.jsonl '已改好。' 0 Stop r17d); expect_pass r17_doc_only "$o"
+o=$(run r17n.jsonl '已改好，測試全過。' 0 Stop r17e); expect_pass r17_user_said_no_commit "$o"
+o=$(run r17.jsonl '阻塞：缺少推送權限，無法提交。' 0 Stop r17f); expect_pass r17_blocked_reply "$o"
+git -C "$T/own" -c user.name=t -c user.email=t@t commit -qam done
+o=$(run r17.jsonl '已改好，測試全過。' 0 Stop r17g); expect_pass r17_committed "$o"
+
+# --- R32：SubagentStop 的證據區塊 ---
+runsub() { # agent_type 訊息 [active]
+  python3 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[4],"hook_event_name":"SubagentStop","last_assistant_message":sys.argv[2],"stop_hook_active":sys.argv[3]=="1","agent_id":"a9","agent_type":sys.argv[1]},ensure_ascii=False))' \
+    "$1" "$2" "${3:-0}" "sub$RANDOM" | python3 "$HOOK" 2>"$T/err"
+}
+NOEV='已改好三個檔案，測試全過。'
+EV='已改好三個檔案。
+
+## 證據
+- 測試：bash tests/run-all.sh 全過
+- 推論：舊行為未查證'
+for r in shoal:executor executor scout verifier plan-critic neon codex shoal:security-reviewer; do
+  o=$(runsub "$r" "$NOEV"); expect_block "r32_block_$r" "$o" "證據"
+done
+o=$(runsub shoal:executor "$EV"); expect_pass r32_with_heading "$o"
+o=$(runsub neon '已改好。
+
+**證據**：見 path:1'); expect_pass r32_bold "$o"
+o=$(runsub neon '已改好。
+
+證據：見 path:1'); expect_pass r32_plain_label "$o"
+o=$(runsub shoal:executor "$NOEV" 1); expect_pass r32_retry_allows "$o"
+o=$(runsub general-purpose "$NOEV"); expect_pass r32_other_agent "$o"
+o=$(runsub neon 'NEON_UNAVAILABLE'); expect_pass r32_unavailable_short "$o"
+o=$(runsub shoal:executor '已改好，我沒有證據區塊但下面有說明：
+
+```
+## 證據
+```'); expect_block r32_evidence_only_in_code "$o" "證據"
 
 [ $fail = 0 ] && echo "all passed"; exit $fail

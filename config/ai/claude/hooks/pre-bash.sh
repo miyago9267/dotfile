@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# PreToolUse(Bash) dispatcher：一個 bash process 依序跑八個 guard，取代六個獨立 hook（slack-zh 為新增）。
+# PreToolUse(Bash) dispatcher：一個 bash process 依序跑九個 guard，取代六個獨立 hook（slack-zh 為新增）。
 # 每個 guard 是各自檔案裡的函式（檔案單獨執行時行為不變），在 subshell 內執行（fork，不另開 bash）。
 # 原本六個 hook 平行執行、由 Claude 合併結果；這裡用同樣的優先序：
-#   deny > allow（任何 guard 都不回 ask，SPEC R35）；同級取檔案順序第一個（auto-yes, git-add, commit-attribution, ops-write, destructive, secret, slack-zh, release）。
+#   deny > allow（任何 guard 都不回 ask，SPEC R35）；同級取檔案順序第一個（auto-yes, git-add, commit-attribution, ops-write, destructive, secret, slack-zh, release, cmd-rules）。
 #   auto-yes 的 updatedInput 與 ops-write 的 systemMessage 與決定無關，會併入最後輸出。
 set -u
 if ! command -v jq >/dev/null 2>&1; then
@@ -40,6 +40,7 @@ INPUT=$input CMD=$cmd
 . "$D/secret-guard.sh"
 . "$D/slack-zh-guard.sh"
 . "$D/release-guard.sh"
+. "$D/cmd-rules-guard.sh"
 
 deny="" allow="" upd="" msgs=""
 collect() { # output
@@ -60,6 +61,7 @@ collect "$(guard_destructive)"
 collect "$(guard_secret)"
 collect "$(guard_slack_zh)"
 collect "$(guard_release)"
+collect "$(guard_cmd_rules)"
 
 win=${deny:-$allow}
 if [ -z "$win" ]; then

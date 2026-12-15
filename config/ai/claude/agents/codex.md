@@ -79,7 +79,12 @@ tools: ["Bash", "Read", "Grep", "Glob"]
 
 ### 後續建議
 <主對話該不該 apply、要不要進一步驗證>
+
+### 證據
+<每個事實的出處：path:line、跑過的指令或 URL；沒查證的標「推論」或「未查證」>
 ```
+
+「證據」段必填；缺少時 SubagentStop 會擋回報一次（SPEC R32）。
 
 ## Fallback
 

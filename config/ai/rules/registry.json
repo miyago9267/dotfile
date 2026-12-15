@@ -140,18 +140,18 @@
    "id": "AG-016",
    "file": "config/ai/AGENTS.md",
    "text_sha": "ae284c5cbdee",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/agent-dispatch-guard.py",
+   "test": "config/ai/claude/hooks/tests/test_agent_dispatch_guard.sh",
    "origin": "回覆冗長、語言不一致或過度客套"
   },
   {
    "id": "AG-017",
    "file": "config/ai/AGENTS.md",
    "text_sha": "bc8b5c2c2c72",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/stop-gate.py",
+   "test": "config/ai/claude/hooks/tests/test_stop_gate.sh",
    "origin": "回覆冗長、語言不一致或過度客套"
   },
   {
@@ -221,9 +221,9 @@
    "id": "AG-025",
    "file": "config/ai/AGENTS.md",
    "text_sha": "555f43c0ac17",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/stop-gate.py",
+   "test": "config/ai/claude/hooks/tests/test_stop_gate.sh",
    "origin": "未查證就陳述、猜測補完"
   },
   {
@@ -509,9 +509,9 @@
    "id": "CL-008",
    "file": "config/ai/claude/AGENTS.md",
    "text_sha": "2e57485a7ccf",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/cmd-rules-guard.sh",
+   "test": "config/ai/claude/hooks/tests/test_cmd_rules_guard.sh",
    "origin": "effort 與背景工作誤用（zombie wait）"
   },
   {
@@ -581,9 +581,9 @@
    "id": "CL-016",
    "file": "config/ai/claude/AGENTS.md",
    "text_sha": "94cfd495e0d5",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/agent-dispatch-guard.py",
+   "test": "config/ai/claude/hooks/tests/test_agent_dispatch_guard.sh",
    "origin": "派工、審查關卡與 role 邊界失守"
   },
   {
@@ -653,9 +653,9 @@
    "id": "CL-024",
    "file": "config/ai/claude/AGENTS.md",
    "text_sha": "2bc85999b464",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/stop-gate.py",
+   "test": "config/ai/claude/hooks/tests/test_stop_gate.sh",
    "origin": "session 記錄與 commit 順序錯亂"
   },
   {
@@ -869,18 +869,18 @@
    "id": "MM-017",
    "file": "config/ai/memories/MEMORY.md",
    "text_sha": "02a4c6d049ff",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/cmd-rules-guard.sh",
+   "test": "config/ai/claude/hooks/tests/test_cmd_rules_guard.sh",
    "origin": "安全與環境規則被忽略（sudo、secret、shell 設定）"
   },
   {
    "id": "MM-018",
    "file": "config/ai/memories/MEMORY.md",
    "text_sha": "c5e7c97fa979",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/cmd-rules-guard.sh",
+   "test": "config/ai/claude/hooks/tests/test_cmd_rules_guard.sh",
    "origin": "安全與環境規則被忽略（sudo、secret、shell 設定）"
   },
   {
@@ -1058,9 +1058,9 @@
    "id": "PF-015",
    "file": "config/ai/personal-model/PROFILE.md",
    "text_sha": "017c51fb9496",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
+   "layer": "block",
+   "enforcer": "config/ai/claude/hooks/stop-gate.py",
+   "test": "config/ai/claude/hooks/tests/test_stop_gate.sh",
    "origin": "工作風格偏好沒被遵守"
   },
   {
@@ -1614,7 +1614,7 @@
    "path": "config/ai/claude/hooks/agent-dispatch-guard.py",
    "layer": "block",
    "test": "config/ai/claude/hooks/tests/test_agent_dispatch_guard.sh",
-   "origin": "shoal role 用裸名派工，或 shoal:* 指定 model"
+   "origin": "shoal role 用裸名派工，或 shoal:* 指定 model；派工 prompt 語言（R15）與 neon/codex UNAVAILABLE 後不再派（R16）"
   },
   {
    "id": "HK-036",
@@ -1635,7 +1635,21 @@
    "path": "config/ai/claude/hooks/stop-gate.py",
    "layer": "block",
    "test": "config/ai/claude/hooks/tests/test_stop_gate.sh",
-   "origin": "Stop 類 hook 各自擋、重試行為不一致；統一成每回合最多擋 2 次的關卡，並擋下把可自行決定的事丟回給 Miyago"
+   "origin": "Stop 類 hook 各自擋、重試行為不一致；統一成每回合最多擋 2 次的關卡，並擋下把可自行決定的事丟回給 Miyago；加上已驗證未提交、道歉、emoji、無證據斷言（R17-R19、R33）與 role 回報的證據區塊（R32）"
+  },
+  {
+   "id": "HK-039",
+   "path": "config/ai/claude/hooks/cmd-rules-guard.sh",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_cmd_rules_guard.sh",
+   "origin": "agent-secret run 後印出環境、agent-secret put/rm、只為等待的背景或長 sleep 指令"
+  },
+  {
+   "id": "HK-040",
+   "path": "config/ai/claude/hooks/hook-compile-guard.py",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_hook_compile_guard.sh",
+   "origin": "live hook 被分段修改時出現無法編譯的中間態（Phase A 的 SyntaxError 事故）"
   }
  ]
 }

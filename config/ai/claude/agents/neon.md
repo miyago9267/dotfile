@@ -62,6 +62,7 @@ tools: ["Bash", "Read", "Write"]
 
 - 第一行：一句話結論。
 - 接著：Neon 回答的重點，最多 15 行，保留 `path:line`。
+- 「證據」段：標題寫「證據」，每個事實列出處（`path:line`、跑過的指令或 URL），沒查證的標「推論」或「未查證」。缺這一段，SubagentStop 會擋回報一次（SPEC R32）。
 - 最後一行：`model`、`duration_seconds`、`usage.total_tokens`，以及 `out.json` 的完整路徑，讓主對話需要細節時自己讀。
 - 不貼完整 JSON 或完整回答。
 

@@ -227,3 +227,30 @@ Stop（R7、R8 落地後才做）：
 - R31：本回合有 `is_error` 的 tool_result 且內容含「hook error／blocked／denied」時，句型加上「要不要（一起）提交／推送／開 MR」不需問號的版本。
 - registry：AG-029 與 AG-047 升為 block，enforcer 指向 `stop-gate.py`，test 為 `test_stop_gate.sh`；新增 HK-038。`rules_audit.py` 的引用來源加入 `stop-gate.py`，因為被搬進 dispatcher 的三支 hook 不再直接出現在 settings.json。
 - 沒做：R17 到 R19（Phase C）、R32、R33。ITRD 重播見上。
+
+## 偏離與補充（Phase B2：R12 到 R19、R21、R32、R33）
+
+2026-12-15。實作位置：R12 到 R14 在新檔 `cmd-rules-guard.sh`（由 `pre-bash.sh` source，解析在 `cmd_rules.py`，沿用 `shell_cmd.effective()`）；R15、R16 在 `agent-dispatch-guard.py`；R17、R18、R19、R32、R33 在 `stop-gate.py`；R21 在新檔 `hook-compile-guard.py`。settings.json 新增兩處註冊：PreToolUse `Edit|Write|MultiEdit` 的 `hook-compile-guard.py`、PostToolUse `Agent|Task` 的 `agent-dispatch-guard.py post`。registry：MM-017、MM-018、CL-008、AG-016、CL-016、CL-024、PF-015、AG-017、AG-025 升為 block；新增 HK-039、HK-040。
+
+- R12：`agent-secret run NAME --` 之後第一個字是 echo、printf、printenv、set、export、declare、tee、單獨的 `env`（`env FOO=1 cmd` 放行），或帶輸出 redirect（`>`、`>>`、`2>file`，`2>&1` 不算），或 `bash -c` / `sh -c` / `eval` 內層出現這些，就 deny。訊息指向「讓被注入的程式自己用」與 `agent-secret list`。管線後面的 `| tee` 不算在 agent-secret run 之內。
+- R13：規格寫 ask，依 R35 改 deny。訊息寫明：put、rm、delete、set 由 Miyago 明確要求時才做；本回合 prompt 有明確要求就告知使用者自己執行，否則記成「阻塞：需要 Miyago 執行 …」並繼續其他工作。
+- R14：背景指令的每一段都屬於 sleep、`tail -f/-F/--follow`、watch、`true`、`:`、`[`、`[[`、`test`（涵蓋 sleep 迴圈與輪詢）才 deny；`make build && sleep 5` 這類夾了別的指令放行。前景只有 sleep 且加總 10 秒以上才 deny，`sleep 5` 放行；前景的 `tail -f` 不擋（可能在 timeout 內使用）。訊息指向 ScheduleWakeup、`gh run watch`、cicd-watch。
+- 這三條不是安全邊界：沒有 python3 或 `cmd_rules.py` 出錯時放行（與 R11 的 fail closed 不同，因為誤擋 `sleep`、`tail` 的成本高於漏擋）。
+- R15：只要 prompt 被 `zh-tw-guard.find_problem` 判定有英文段落、日文段落或簡體字就 deny，不分 main 或 subagent 發起（payload 有沒有 `agent_id` 結果相同），所以沒有另外讀 `agent_id`。code fence、inline code、引用不計。
+- R16：PostToolUse 只在 `tool_input.subagent_type` 是 neon 或 codex（含 `plugin:` 前綴）且 `tool_response` 含對應的 `NEON_UNAVAILABLE` / `CODEX_UNAVAILABLE` 時記錄；別的 agent 回報裡引用字樣不記。state 在 `~/.claude/state/agent-unavailable/<session>.json`。`NEON_FAILED` 不記（會恢復）。
+- R17：用本回合的 Edit 類工具與 bash-write-tracker 記下的絕對路徑，非 `.md` / `.txt`，找 git toplevel，origin URL 含 `miyago9267`，且 completion-evidence 的判斷是「最後一次驗證晚於最後一次改檔」，最後以 `git status --porcelain -- <那些檔>` 仍有輸出才報。用「那些檔現在是否還有未提交改動」取代「是否有最後改檔之後的 commit」，結果等價但不用比對時間。使用者本回合 prompt 說「先別 commit」「don't commit」一類放行；git 預算共 3 秒，逾時或出錯算沒命中。Bash 改的相對路徑不處理。
+- R18：前兩段（去 code 與引用，`「…」` 內的短引號不計）出現抱歉、對不起、我的疏失、我的錯、請原諒。
+- R19：emoji 範圍縮窄。規格寫 U+2600 到 U+27BF，但 ✓ ✗ ✕ ✦ ★ ☑ 這類符號常拿來當標記，重播時佔了全部命中，所以只留 U+1F300 到 U+1FAFF、U+2600 到 U+26FF（扣掉 ★ ☆ ☐ ☑ ☒）與 ✅ ✨ ❌ ❎ ❓ ❔ ❕ ❗ ❤。
+- R33：規格的句型加上兩個縮窄：句子（去 code fence）要帶系統現況的記號（反引號 code span、含 `/` 或 `_` 的路徑／識別字、`xxx.py` 這類檔名），且不含推論、可能、記憶中；使用者 prompt 是貼進來的指令輸出（`<bash-` 開頭）也放行。transcript 讀不到時不檢查。
+- R32：靠 SubagentStop payload 的 `agent_type`（去掉 `shoal:`）判斷角色；「證據」區塊 = 標題含證據、粗體行含證據，或以「證據」開頭的短行／`證據：`；code fence 內不算。回報含 `*_UNAVAILABLE` 或 `NEON_FAILED` 且短於 300 字時放行（沒有事實可列）。只擋一次（`stop_hook_active` 時放行，沿用 R8）。neon.md、codex.md 的回報格式已加「證據」段。shoal role 檔在另一個 repo，這次沒改：shoal role 檔的回報格式待 multi-layer-dispatch spec 一起改；在那之前，shoal role 的第一次回報若沒有證據區塊會被擋一次，role 會在重試時補上。
+- R21：路徑含 `/config/ai/claude/hooks/` 就檢查（live 與 worktree 都算，含 `tests/`）；`.py` 用 `py_compile`、`.sh` 用 `bash -n`，內容寫到暫存檔，錯誤訊息把暫存檔名換回原檔名。Edit 的 old_string 找不到、檔案不存在時無從模擬，放行。
+- 順手：`test_stop_gate.sh` 失敗訊息裡的 `$n：` 在 bash 3.2 會被當成變數名稱而讓失敗輸出本身崩掉，改成 `${n}：`。
+
+### R33、R18、R19 重播（Mac）
+
+2026-12-15。範圍：`~/.claude/projects/*/*.jsonl` 中 14 天內有修改的檔（不含 subagent 檔，只讀），共 692 個回合收尾（回合 = 最後一個真正 user prompt 起算，取最後一則 assistant 文字）；用 `stop-gate.py` 內的函式重播，腳本在 scratchpad，不進 repo。檔案內的回合不限 14 天內，只是檔案近期有寫入。ITRD 沒重播（Mac 解析不到連線資訊）。
+
+- R33 第一版（只要 `原因是`、`是因為` 等句型）：17 / 692（2.5%），5 個樣本有 4 個是教學、閒聊、情緒回覆裡的「是因為」（歐拉級數、日文文法、安慰、英文聽力），誤中比例超過 1/5，所以加上「系統現況記號」（見上）。第二版仍有 2 個誤中（分數 `1/6` 被當路徑），修正路徑記號要以字母開頭後，最終 1 / 692（0.1%）：「Heroku 的 release phase 本身就不是 GitOps，我們的 GitHub Actions 搭配 self-hosted runner 已經是一條推送式的部署流程，只要在 MainService 的 deploy-main.yml 裡…」（零工具呼叫斷言自家流程，屬合法命中）。代價：教學與閒聊回覆、沒有檔名或 code span 的現況斷言（例如「目前是 Whydog 負責」）不會被擋。
+- R18：1 / 692（0.1%）：「這是我沒先講清楚要在哪台機器上跑，抱歉讓你白試一次。」（收尾第一段，合法命中）。
+- R19 第一版（規格範圍）：17 / 692（2.5%），16 個是 ✓ ✗ ✕ ✦ 這類標記符號，所以縮窄；最終 1 / 692（0.1%）：「…你猜是 Node 26 升級造成的也不對😅」（使用者沒用 emoji，合法命中）。
+- 三條最終命中都不足 5 個，所以樣本就是上面全部；誤中比例 0 / 3。R17 沒重播（不在要求內，改用 `git status` 判斷，誤擋風險在於同檔有別的 session 的未提交改動）。

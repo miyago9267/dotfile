@@ -16,6 +16,10 @@ out=$(payload 'git add .ai/CURRENT.md' | bash "$HOOK" 2>/dev/null)
 [ "$(printf '%s' "$out" | dec)" = deny ] || { echo "FAIL ai_add_via_dispatcher out=$out"; fail=1; }
 out=$(payload 'npm publish' | bash "$HOOK" 2>/dev/null)
 [ "$(printf '%s' "$out" | dec)" = deny ] || { echo "FAIL release_via_dispatcher out=$out"; fail=1; }
+out=$(payload 'agent-secret run N -- echo $X' | bash "$HOOK" 2>/dev/null)
+[ "$(printf '%s' "$out" | dec)" = deny ] && printf '%s' "$out" | grep -q 'R12' || { echo "FAIL r12_via_dispatcher out=$out"; fail=1; }
+out=$(payload 'sleep 30' | bash "$HOOK" 2>/dev/null)
+[ "$(printf '%s' "$out" | dec)" = deny ] || { echo "FAIL r14_via_dispatcher out=$out"; fail=1; }
 ms() { python3 -c 'import time;print(int(time.time()*1000))'; }
 # 病態輸入：2500 個反斜線空白（secret-guard 的 ${x//\\/ } 曾要 6 秒），整體要在 3000 毫秒內
 big="echo $(printf '\\ %.0s' $(seq 2500))"
