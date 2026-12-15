@@ -5,10 +5,11 @@
 # force push 與刪遠端 branch/tag 同樣回 deny（2026-12-11 Miyago 決定停止清單改 deny，取代 2026-09-24 的全面 ask；
 # bypassPermissions 模式下也擋，替代路徑是改成非 force 推送，或由 Miyago 自己在 terminal 執行）。
 # 其餘規則也不回 ask（2026-12-15 實測 bypass 模式下 ask 仍會跳 Yes/No 等人，SPEC R35）：
-#   rm -rf 目標不在專案與 temp 目錄 -> deny（R36：同一指令內的變數賦值會解析，mktemp 結果與字面 temp / 專案路徑視為安全，
+#   rm -rf、shred 的目標與 find -delete 的起始路徑不在專案與 temp 目錄 -> deny（R36：同一指令內的變數賦值會解析，mktemp 結果與字面 temp / 專案路徑視為安全，
 #   無法解析的變數 deny 並要求改用字面路徑；專案外的刪除屬關卡類，deny 並要求記成阻塞）；sudo、
 #   不確定會不會執行的 DROP / TRUNCATE 字樣 -> deny 並附替代路徑；DROP INDEX / VIEW 可由定義重建 -> 放行，只留 systemMessage。
-# 本機 git 的 reset --hard、clean 不擋（2026-10-10 Miyago 決定）。
+# 2026-10-10 的本機放行決定適用於 git reset --hard 與不含 -x/-X 的 clean。
+# git clean 同時強制清除並帶 -x/-X 時擋下，試跑放行。
 # 取代原本的 safe-ops skill；kubectl/gcloud 由 ops-write-guard.sh 處理，git add 由 git-add-guard.sh 處理。
 guard_destructive() {
 set -uo pipefail
@@ -276,27 +277,21 @@ fi
 
 reason=""
 sep='(^|[[:space:];&|`(])'
-# 拿掉 git 全域參數（-C path、-c k=v、--git-dir= 等），讓 git -C x reset --hard 也比對得到
-[[ $cmd == *git* ]] && cmd=$(printf '%s' "$cmd" | sed -E ':a
-s/(git)[[:space:]]+(-C|-c)[[:space:]]+[^[:space:];&|]+/\1/g
-s/(git)[[:space:]]+(--git-dir|--work-tree|--namespace)=[^[:space:];&|]+/\1/g
-s/(git)[[:space:]]+(--no-pager|--bare|-P)([[:space:]])/\1\3/g
-ta')
-
-# --- rm -rf（R36）：解析同一指令內的變數賦值，目標在 temp 目錄或專案內才放行 ---
+# --- rm -rf、shred、find -delete（R36）：解析同一指令內的變數賦值，目標在 temp 目錄或專案內才放行 ---
 # 判斷結果放 _dg_r：ok（安全）、rel（整個專案 / .git / 含 ..）、gate（專案與 temp 之外）、unres（變數無法解析）
 _dg_top=""
 _dg_has_dd() { [[ "/$1/" == */../* ]]; }
-_dg_classify() { # 路徑 [exact]：第二個參數非空時 temp 目錄本身也算安全（cd 用）
+_dg_classify() { # 路徑 [exact]：exact 允許 temp 根目錄（cd 用），find 允許目前目錄
   local p=$1 t
   _dg_r=gate
+  if [[ ${2:-} == shred && "/$p/" == */.git/* ]]; then _dg_r=rel; return 0; fi
   # 清空整個 temp 根目錄（/tmp/*、/tmp/.* 等）不算安全
   [[ $p =~ ^(/tmp|/private/tmp|/var/folders|\$TMPDIR|\$\{TMPDIR\})/+[*?.]*[*?][*?.]*$ ]] && return 0
   case $p in
     /tmp/?*|/private/tmp/?*|/var/folders/?*|'$TMPDIR'/?*|'${TMPDIR}'/?*)
       _dg_has_dd "$p" || _dg_r=ok; return 0 ;;
     /tmp|/private/tmp|/var/folders|'$TMPDIR'|'${TMPDIR}')
-      [ -n "${2:-}" ] && _dg_r=ok; return 0 ;;
+      [ "${2:-}" = exact ] && _dg_r=ok; return 0 ;;
     '$'*|'`'*) _dg_r=unres; return 0 ;;
     /*)
       if [ -n "${cwd:-}" ] && [ -z "$_dg_top" ]; then _dg_top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true); [ -z "$_dg_top" ] && _dg_top=$cwd; fi
@@ -305,7 +300,8 @@ _dg_classify() { # 路徑 [exact]：第二個參數非空時 temp 目錄本身�
       return 0 ;;
     '~'*) return 0 ;;
   esac
-  if _dg_has_dd "$p" || [[ $p == .git || $p == .git/* || $p == ./.git || $p == ./.git/* ]]; then _dg_r=rel
+  if [[ ${2:-} == find && ( $p == . || $p == ./ ) ]]; then _dg_r=ok
+  elif _dg_has_dd "$p" || [[ $p == .git || $p == .git/* || $p == ./.git || $p == ./.git/* ]]; then _dg_r=rel
   elif [[ $p =~ ^(\./)?\.?[A-Za-z0-9_] ]]; then _dg_r=ok
   else _dg_r=rel; fi
   return 0
@@ -340,12 +336,13 @@ _dg_assign() {
   done
 }
 # 解析一個目標（已去掉引號）：結果在 _dg_r
-_dg_resolve() { # token [exact]
+_dg_resolve() { # token [exact|find|shred|rm]
   local tk=$1 name suf ref v re1 re2
   re1='^\$\{([A-Za-z_][A-Za-z0-9_]*)\}(.*)$'; re2='^\$([A-Za-z_][A-Za-z0-9_]*)(.*)$'
   if [[ $tk =~ $re1 || $tk =~ $re2 ]]; then
     name=${BASH_REMATCH[1]}; suf=${BASH_REMATCH[2]}
     if [ -n "$suf" ] && [[ $suf != /* ]]; then _dg_r=unres; return 0; fi
+    if [[ ( ${2:-} == find || ${2:-} == shred ) && ( $suf == *'$'* || $suf == *'`'* ) ]]; then _dg_r=unres; return 0; fi
     ref="_dgv_$name"; v=${!ref-}
     case $v in
       M) if [ -z "$suf" ] || ! _dg_has_dd "$suf"; then _dg_r=ok; else _dg_r=gate; fi ;;
@@ -355,6 +352,7 @@ _dg_resolve() { # token [exact]
     return 0
   fi
   if [[ $tk == *'$'* || $tk == *'`'* ]]; then
+    if [[ ${2:-} == find || ${2:-} == shred ]]; then _dg_r=unres; return 0; fi
     _dg_classify "$tk" "${2:-}"
     [ "$_dg_r" = ok ] || _dg_r=unres
     return 0
@@ -364,22 +362,23 @@ _dg_resolve() { # token [exact]
 
 _dg_py=${BASH_SOURCE[0]%/*}/shell_cmd.py
 [[ ${BASH_SOURCE[0]} == */* ]] || _dg_py=./shell_cmd.py
-_rmq=$(printf '%s' "$cmd" | tr -d "'\"\\\\\n")
-rmjson=""; rm_fail=0
-if [[ $_rmq =~ (^|[^A-Za-z0-9_])rm([^A-Za-z0-9_]|$) ]]; then
-  # 解析交給 shell_cmd.py（wrapper 前綴、路徑、bash -c、$( )、xargs）；解析不了就當成危險
-  if command -v python3 >/dev/null 2>&1 && [ -f "$_dg_py" ] && rmjson=$(printf '%s' "$cmd" | python3 "$_dg_py" rm 2>/dev/null); then
-    rmjson=$(printf '%s' "$rmjson" | jq -c '[.[] | select(.rec)]' 2>/dev/null) || rm_fail=1
-  else
-    rm_fail=1
+_dg_q=$(printf '%s' "$cmd" | tr -d "'\"\\\\\n")
+calls="[]"
+if [[ $_dg_q =~ (^|[^A-Za-z0-9_])(rm|shred)([^A-Za-z0-9_]|$) ||
+      ( $_dg_q == *find* && $_dg_q == *-delete* ) ||
+      ( $_dg_q == *git* && $_dg_q == *clean* ) ]]; then
+  if ! calls=$(printf '%s' "$cmd" | python3 "$_dg_py" destructive 2>/dev/null); then
+    reason="阻塞：無法解析刪除指令，請確認 python3 與 shell_cmd.py 可用後再試。"
+  elif [[ $calls != "[]" ]] && jq -e 'any(.[]; .tool == "git clean")' <<<"$calls" >/dev/null; then
+    reason="阻塞：git clean 強制清除搭配 -x 或 -X 會刪除已忽略的檔案。請改用 git clean -fd，或先用 git clean -nx 查看清單。"
+  fi
+  if [ -n "$reason" ]; then
+    jq -n --arg r "$reason" \
+      '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
+    exit 0
   fi
 fi
-if [ $rm_fail = 1 ]; then
-  jq -n --arg r "destructive-guard：無法解析含 rm 的指令（python3 或 shell_cmd.py 不可用），無法確認不是 rm -r，已擋下。請改用 python3 可用的環境，或把它記成「阻塞：無法確認 rm 目標」並繼續做其他範圍內的事。" \
-    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
-  exit 0
-fi
-if [ -n "$rmjson" ] && [ "$rmjson" != "[]" ]; then
+if [[ $calls != "[]" ]]; then
   _dg_assign
   # cd 到專案與 temp 之外時，後面的相對路徑不再代表專案內
   cdbad=0
@@ -388,32 +387,38 @@ if [ -n "$rmjson" ] && [ "$rmjson" != "[]" ]; then
     t=${t//\"/}; t=${t//\'/}
     _dg_resolve "$t" exact; [ "$_dg_r" = ok ] || cdbad=1
   done < <(printf '%s' "$cmd" | grep -oE "${sep}cd[[:space:]]+[^;&|[:space:]]+" | sed -E 's/^[^c]*cd[[:space:]]+//' || true)
-  targets=$(printf '%s' "$rmjson" | jq -r '.[].targets[]' | grep -vE '^$|^[0-9]*[<>]' || true)
   g_gate=""; g_rel=""; g_unres=""
-  [ "$(printf '%s' "$rmjson" | jq 'any(.[]; .xargs)')" = true ] && g_unres=" <xargs 管線給的目標>"
-  while IFS= read -r t; do
+  while IFS= read -r -d '' tool && IFS= read -r -d '' t; do
+    if [ "$tool" = xargs ]; then g_unres="$g_unres $t <xargs 管線給的目標>"; continue; fi
     [ -z "$t" ] && continue
     t=${t//\"/}; t=${t//\'/}
-    _dg_resolve "$t"
+    _dg_resolve "$t" "${tool%% *}"
     if [ "$_dg_r" = ok ] && [ $cdbad = 1 ] && [[ $t != /* && $t != '$'* && $t != '~'* ]]; then _dg_r=gate; fi
     case $_dg_r in
-      gate) g_gate="$g_gate $t" ;;
-      rel) g_rel="$g_rel $t" ;;
-      unres) g_unres="$g_unres $t" ;;
+      gate) g_gate="$g_gate $tool $t" ;;
+      rel) g_rel="$g_rel $tool $t" ;;
+      unres) g_unres="$g_unres $tool $t" ;;
     esac
-  done <<EOF
-$targets
-EOF
+  done < <(jq -j '.[] | .tool as $tool |
+    (if .xargs then "xargs", "\u0000", $tool, "\u0000" else empty end),
+    (.targets[] | select(test("^[0-9]*[<>]") | not) | $tool, "\u0000", ., "\u0000")' <<<"$calls")
   if [ -n "$g_gate$g_rel$g_unres" ]; then
-    reason="destructive-guard：已擋下 rm -rf。"
-    [ -n "$g_gate" ] && reason="阻塞：rm -rf 目標在專案與 temp 目錄之外（$(printf '%s' "$g_gate" | head -c 120)）。專案外的刪除不可逆，agent 不代為執行；請記成「阻塞：刪除專案外路徑」留給 Miyago，然後繼續做其他範圍內的事。"
-    [ -n "$g_rel" ] && reason="$reason rm -rf 目標是整個專案、.git 或含 ..（$(printf '%s' "$g_rel" | head -c 120)）。請改成專案內明確的子路徑（例如 ./build），或改用 temp 目錄。"
-    [ -n "$g_unres" ] && reason="$reason rm -rf 目標的變數無法解析（$(printf '%s' "$g_unres" | head -c 120)）。請改用字面路徑，或用 scratchpad 底下的路徑（也可在同一條指令內用 T=\$(mktemp -d) 建立再刪 \"\$T\"）。"
+    reason="destructive-guard：已擋下刪除操作。"
+    [ -n "$g_gate" ] && reason="阻塞：刪除目標在專案與 temp 目錄之外（$(printf '%s' "$g_gate" | head -c 120)）。專案外的刪除不可逆，agent 不代為執行；請記成「阻塞：刪除專案外路徑」留給 Miyago，然後繼續做其他範圍內的事。"
+    [ -n "$g_rel" ] && reason="$reason 刪除目標是整個專案、.git 或含 ..（$(printf '%s' "$g_rel" | head -c 120)）。請改成專案內明確的子路徑（例如 ./build），或改用 temp 目錄。"
+    [ -n "$g_unres" ] && reason="$reason 刪除目標的變數無法解析（$(printf '%s' "$g_unres" | head -c 120)）。請改用字面路徑，或用 scratchpad 底下的路徑（也可在同一條指令內用 T=\$(mktemp -d) 建立再刪 \"\$T\"）。"
     jq -n --arg r "$reason" \
       '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
     exit 0
   fi
 fi
+
+# 拿掉 git 全域參數（-C path、-c k=v、--git-dir= 等），讓 git -C x reset --hard 也比對得到
+[[ $cmd == *git* ]] && cmd=$(printf '%s' "$cmd" | sed -E ':a
+s/(git)[[:space:]]+(-C|-c)[[:space:]]+[^[:space:];&|]+/\1/g
+s/(git)[[:space:]]+(--git-dir|--work-tree|--namespace)=[^[:space:];&|]+/\1/g
+s/(git)[[:space:]]+(--no-pager|--bare|-P)([[:space:]])/\1\3/g
+ta')
 
 if printf '%s' "$cmd" | grep -qE "${sep}git[[:space:]]+push([[:space:]][^;&|]*)?[[:space:]](--force([[:space:]]|=|$)|--force-with-lease|-f([[:space:]]|$)|\+[^[:space:]]+)"; then
   reason="force push 會改寫遠端歷史"

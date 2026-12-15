@@ -9,8 +9,8 @@ effective(cmd) 回傳每個「實際執行的指令」的 argv（引號與反斜
 限制：變數展開、動態組字、alias 與 docker/ssh 等遠端包裝無法判斷；包在不透明執行（管線接 shell、ssh、
 python -c、npx、find -exec 等）裡又出現發版關鍵字時，一律當發版擋下（見 _opaque_reason）。
 
-CLI：python3 shell_cmd.py {release|gitadd|argv|rm}，指令從 stdin 讀；release / gitadd 有問題時印出原因，
-沒有則無輸出；argv 印出 JSON（測試用），rm 印出每個 rm 呼叫的旗標與目標（destructive-guard 用）。內部出錯 exit 3，呼叫端應視為 deny。
+CLI：python3 shell_cmd.py {release|gitadd|argv|rm|destructive}，指令從 stdin 讀；release / gitadd 有問題時印出原因，
+沒有則無輸出；argv 印出 JSON（測試用），rm 印出 rm 呼叫，destructive 印出需檢查的刪除操作。內部出錯 exit 3，呼叫端應視為 deny。
 """
 
 from __future__ import annotations
@@ -212,7 +212,7 @@ def _base(w: str) -> str:
     return w.rsplit("/", 1)[-1] if "/" in w else w
 
 
-_XARGS: set[int] = set()  # 經過 xargs 前綴的 argv（id），只給 rm_calls 用
+_XARGS: set[int] = set()  # 經過 xargs 前綴的 argv（id）
 
 
 def _unwrap(argv: list[str], depth: int) -> list[list[str]]:
@@ -525,24 +525,108 @@ def gitadd_reason(cmd: str) -> str | None:
     return None
 
 
-def rm_calls(cmd: str) -> list[dict]:
-    """每個 rm 呼叫：rec 是否遞迴（-r、-R、--recursive、合併短旗標）、xargs 是否由管線餵目標、targets 明確給的目標。"""
+def _file_args(argv: list[str]) -> tuple[bool, list[str]]:
+    recursive, targets = False, []
+    args = iter(argv[1:])
+    for w in args:
+        if w == "--":
+            targets.extend(args)
+            break
+        if not w.startswith("-") or w == "-":
+            targets.append(w)
+        elif argv[0] == "rm":
+            recursive |= w == "--recursive" or (not w.startswith("--") and any(c in w for c in "rR"))
+        elif w in ("--iterations", "--size", "--random-source") or re.fullmatch(r"-[fuvxz]*[ns]", w):
+            next(args, None)
+    return recursive, targets
+
+
+def _find_roots(args: list[str]) -> list[str]:
+    roots = []
+    words = iter(args)
+    for w in words:
+        if not roots and (w in ("--", "-D") or re.fullmatch(r"-([EHLPXdsx]+|O\d+)", w)):
+            if w == "-D":
+                next(words, None)
+            continue
+        if w == "-f":
+            roots.append(next(words, ""))
+        elif w.startswith("-") or w in ("!", "("):
+            break
+        else:
+            roots.append(w)
+    else:
+        return []
+    while True:
+        if w == "-delete":
+            return roots or ["."]
+        if w in ("-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-lname", "-ilname"):
+            next(words, None)
+        elif w in ("-exec", "-execdir", "-ok", "-okdir"):
+            for arg in words:
+                if arg in (";", "+"):
+                    break
+        w = next(words, None)
+        if w is None:
+            return []
+
+
+def _forced_clean(args: list[str]) -> bool:
+    _, sub, rest = git_parts(args)
+    if sub != "clean":
+        return False
+    force = ignored = False
+    words = iter(rest)
+    for w in words:
+        if w == "--":
+            break
+        if w == "--dry-run":
+            return False
+        if w == "--force":
+            force = True
+        elif w == "--exclude":
+            next(words, None)
+        elif w.startswith("-") and not w.startswith("--"):
+            flags, exclude, pattern = w[1:].partition("e")
+            if exclude and not pattern:
+                next(words, None)
+            if "n" in flags:
+                return False
+            force |= "f" in flags
+            ignored |= "x" in flags or "X" in flags
+    return force and ignored
+
+
+def rm_calls(cmd: str, *, destructive: bool = False) -> list[dict]:
+    """預設回傳所有 rm 呼叫。destructive 模式只回傳需要檢查的刪除操作。"""
     _XARGS.clear()
     out = []
     for argv in effective(cmd):
-        if argv[0] != "rm":
+        tool = argv[0]
+        via_xargs = id(argv) in _XARGS
+        if tool == "rm":
+            rec, targets = _file_args(argv)
+            if not destructive:
+                out.append({"rec": rec, "xargs": via_xargs, "targets": targets})
+                continue
+            if not rec:
+                continue
+            tool = "rm -rf"
+        elif not destructive:
             continue
-        rec, targets, opts = False, [], True
-        for w in argv[1:]:
-            if opts and w == "--":
-                opts = False
-            elif opts and w.startswith("--"):
-                rec = rec or w == "--recursive"
-            elif opts and w.startswith("-") and len(w) > 1:
-                rec = rec or "r" in w or "R" in w
-            else:
-                targets.append(w)
-        out.append({"rec": rec, "xargs": id(argv) in _XARGS, "targets": targets})
+        elif tool == "shred":
+            _, targets = _file_args(argv)
+        elif tool == "find" and "-delete" in argv:
+            targets = _find_roots(argv[1:])
+            if not targets:
+                continue
+            tool = "find -delete"
+        elif tool == "git" and _forced_clean(argv[1:]):
+            out.append({"tool": "git clean"})
+            continue
+        else:
+            continue
+        out.append({"tool": tool, "xargs": via_xargs, "targets": targets})
     return out
 
 
@@ -553,8 +637,8 @@ def main() -> None:
         r = release_reason(cmd)
     elif mode == "gitadd":
         r = gitadd_reason(cmd)
-    elif mode == "rm":
-        print(json.dumps(rm_calls(cmd), ensure_ascii=False))
+    elif mode in ("rm", "destructive"):
+        print(json.dumps(rm_calls(cmd, destructive=mode == "destructive"), ensure_ascii=False))
         return
     elif mode == "argv":
         print(json.dumps(effective(cmd), ensure_ascii=False))

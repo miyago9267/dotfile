@@ -16,6 +16,7 @@ run() { # name expect(deny|msg|none) command [reason 子字串]
   ok=0
   case "$2" in none) [ -z "$out" ] && ok=1 ;; msg) [ -z "$dec" ] && [ -n "$text" ] && ok=1 ;; *) [ "$dec" = "$2" ] && ok=1 ;; esac
   [ $rc = 0 ] || ok=0
+  if [[ ( $1 == find_* || $1 == shred_* ) && ${4:-} == 阻塞： && $text != 阻塞：* ]]; then ok=0; fi
   if [ $ok = 1 ] && [ -n "${4:-}" ] && ! printf '%s' "$text" | grep -qF -- "$4"; then ok=0; fi
   [ $ok = 1 ] || { echo "FAIL $1 expect=$2 rc=$rc dec=$dec out=$out"; fail=1; }
 }
@@ -53,6 +54,36 @@ run rm_force_only none 'rm -f ./x.log'
 run rm_plain none 'rm notes.txt'
 run rm_in_word none 'echo harm -rf ./x'
 
+# --- find -delete 依起始路徑判斷，允許從目前目錄篩選 ---
+run find_here none "find . -name '*.pyc' -delete"
+run find_implicit none 'find -type f -delete'
+run find_temp none 'find /tmp/cache ./build -type f -delete'
+run find_assigned none 'D=build; find "$D" -delete'
+run find_read_only none 'find /etc -name "*.conf" -print'
+run find_pattern none 'find /etc -name -delete'
+run find_outside deny 'find /Users/x/data -type f -delete' '阻塞：'
+run find_mixed deny 'find -L . /etc -name "*.bak" -delete' '阻塞：'
+run find_unknown deny 'find "$UNKNOWN" -delete' '字面路徑'
+run find_unknown_suffix deny 'find "./build/$UNKNOWN" -delete' '字面路徑'
+run find_after_cd deny 'cd /etc && find . -delete' '阻塞：'
+run find_parent deny 'find ../other -delete' '子路徑'
+run find_and_rm deny 'find . -delete && rm -rf .' '子路徑'
+
+# --- shred 沿用 rm 的目標與包裝指令判斷 ---
+run shred_local none 'shred -u -n 3 ./build/file'
+run shred_temp none 'shred --iterations=2 /tmp/file'
+run shred_literal none 'echo "shred /etc/file"'
+run shred_outside deny 'shred /etc/file' '阻塞：'
+run shred_sudo deny 'sudo -u root shred -u /etc/file' '阻塞：'
+run shred_env deny 'env A=b /usr/bin/shred -n 2 /etc/file' '阻塞：'
+run shred_shell deny "bash -c 'shred -u /etc/file'" '阻塞：'
+run shred_xargs deny 'printf "%s" foo | xargs -0 shred -u' '字面路徑'
+run shred_git deny 'shred -- .git/config' '子路徑'
+run shred_nested_git deny 'shred ./repo/.git/config' '子路徑'
+run shred_parent deny 'shred ./build/../file' '子路徑'
+run shred_unknown deny 'shred "$UNKNOWN"' '字面路徑'
+run shred_dot deny 'shred .' '子路徑'
+
 # --- git reset --hard ---
 run reset_hard none 'git reset --hard HEAD~1'
 run reset_hard_bare none 'git reset --hard'
@@ -65,12 +96,24 @@ run reset_soft none 'git reset --soft HEAD~1'
 run reset_mixed none 'git reset HEAD file.txt'
 run reset_in_word none 'echo git resets --hard'
 
-# --- git clean -f ---
+# --- 2026-10-10 的本機 clean 放行決定限於不含 -x/-X 的情形，試跑仍放行 ---
 run clean_fd none 'git clean -fd'
-run clean_fdx none 'git -C r clean -fdx'
+run clean_fdx deny 'git -C r clean -fdx' 'git clean -fd'
+run clean_force_x deny 'git clean --force -d -x' 'git clean -nx'
+run clean_X deny 'git clean -Xdf' 'git clean -nx'
+run clean_split deny 'git clean -x -f'
+run clean_exclude deny 'git clean -fx -e -n'
+run clean_separate deny 'git clean -nx && git clean -fx'
+run clean_no_force none 'git clean -x'
+run clean_nx none 'git clean -nx'
+run clean_nfx none 'git clean -nfX'
+run clean_long_dry none 'git clean --force -x --dry-run'
+run clean_path none 'git clean -f -- -x'
+run clean_pattern none 'git clean -f -e -x'
+run clean_literal none 'echo git clean -fdx'
 run clean_dry_run none 'git clean -n'
 run clean_dry_run_dir none 'git clean -nd'
-# GAP: 長選項 --force 沒被 -[a-zA-Z]*f 比對到，git clean --force 直接放行
+# GAP: 舊規則漏掉長選項 --force，現在沒有 -x/-X 時仍依本機決定放行。
 run clean_long_force none 'git clean --force -d'
 
 # --- git push force ---

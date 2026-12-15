@@ -186,7 +186,7 @@ Stop（R7、R8 落地後才做）：
 - R36 解析範圍：同一指令內的 `NAME=...`、`export NAME=...`；`$(mktemp ...)` 或反引號 mktemp 視為安全（`-p`、`--tmpdir` 指到 temp 以外則不安全）；字面值依 `/tmp`、`/private/tmp`（含 scratchpad）、`/var/folders`、`$TMPDIR/…`、目前 repo（git toplevel，不含 `.git`）判斷；後面的賦值覆蓋前面的；`cd` 到專案與 temp 之外後相對路徑視為專案外。permission-request.py 的 rm 關卡用同樣的賦值表解析。
 - 新增 `tests/test_no_ask.sh`：掃 hooks 目錄所有 .sh / .py 的非註解行，不得有輸出 ask 決定的寫法，並用合成的壞檔證明掃描會咬。
 - registry：MM-013（sudo）由 reminder 升為 block，test 指向 test_destructive_guard.sh。
-- verifier 後補強：rm 偵測改用 `shell_cmd.py` 的 `rm_calls()`，涵蓋 `--recursive`、`-R`、合併短旗標、絕對路徑、`sh -c`、`env`、`xargs`（xargs 的目標視為無法解析而 deny）；清空 temp 根目錄（`/tmp/*`、`/private/tmp/*`、`$TMPDIR/*`、`/var/folders/*`）deny；修正 production 訊息重複「阻塞：」。已知範圍外：`find -delete`、`shred`、`git clean -fdx`。
+- verifier 後補強：rm 偵測改用 `shell_cmd.py` 的 `rm_calls()`，涵蓋 `--recursive`、`-R`、合併短旗標、絕對路徑、`sh -c`、`env`、`xargs`（xargs 的目標視為無法解析而 deny）；清空 temp 根目錄（`/tmp/*`、`/private/tmp/*`、`$TMPDIR/*`、`/var/folders/*`）deny；修正 production 訊息重複「阻塞：」。已知範圍外：`find -delete`、`shred`、`git clean -fdx`（2026-12-16 補上：destructive-guard 的目標分類涵蓋 find -delete 起始路徑與 shred，`git clean` 帶強制加 -x/-X 一律 deny；2026-10-10「本機 clean 不擋」只留給不含 x 的 clean）。
 
 ## R25 實測
 
