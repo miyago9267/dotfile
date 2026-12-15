@@ -3,9 +3,10 @@
 set -u
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/completion-evidence-guard.py"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+export DISPATCH_STATE="$T/ds" BASH_WRITE_STATE="$T/bw"; mkdir -p "$DISPATCH_STATE" "$BASH_WRITE_STATE"
 fail=0
 
-# transcript 由簡寫產生：U=真 user 訊息、R=tool_result、E:path=Edit、W:path=Write、B:cmd=Bash、A:type=Agent、N:描述=背景 Agent 完成通知（真 user 訊息）
+# transcript 由簡寫產生：U=真 user 訊息、R=tool_result、E:path=Edit、W:path=Write、B:cmd=Bash、A:type=Agent、N:描述[|result|task-id|cwd]=背景 Agent 完成通知（真 user 訊息）、L:type=背景啟動的 Agent（tool_result 是 Async agent launched，agentId 為 aL）
 mk() { # 檔名 步驟...
   out="$T/$1.jsonl"; shift
   python3 - "$out" "$@" <<'PY'
@@ -17,7 +18,11 @@ for i, s in enumerate(steps):
     if k == "U":
         rows.append({"type": "user", "message": {"role": "user", "content": v or "請做事"}})
     elif k == "N":
-        rows.append({"type": "user", "message": {"role": "user", "content": f"<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n<summary>Agent \"{v}\" finished</summary>\n<result>done</result>\n</task-notification>"}})
+        d, res, tid, cwd = (v.split("|") + ["done", "a1", ""])[:4] if "|" in v else (v, "done", "a1", "")
+        rows.append({"type": "user", "cwd": cwd, "message": {"role": "user", "content": f"<task-notification>\n<task-id>{tid}</task-id>\n<tool-use-id>tN</tool-use-id>\n<status>completed</status>\n<summary>Agent \"{d}\" finished</summary>\n<result>{res}</result>\n</task-notification>"}})
+    elif k == "L":
+        rows.append({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": f"t{i}", "name": "Agent", "input": {"subagent_type": v, "prompt": "x", "run_in_background": True}}]}})
+        rows.append({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": [{"type": "text", "text": "Async agent launched successfully.\nagentId: aL (internal ID)\nThe agent is working in the background."}]}]}})
     elif k == "R":
         rows.append({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": "ok"}]}})
     else:
@@ -102,6 +107,38 @@ for c in "echo pytest" "git commit -m 'run pytest'" $'python3 - <<\'EOF\'\nbash 
 done
 mk benign U "E:/r/a.sh" "B:git status"
 run git_status_is_not_verify block benign.jsonl "$DONE"
+
+# 背景 Agent：啟動不算改檔；完成通知依 child 摘要或宣稱加 live tree 判斷
+mk bg_launch U "L:shoal:executor"
+run bg_launch_not_edit pass bg_launch.jsonl "$DONE"
+mk bg_launch_applier U "L:shoal:applier" "E:/r/a.sh"
+run bg_launch_plus_real_edit block bg_launch_applier.jsonl "$DONE"
+mk fg_agent U "A:shoal:applier"
+run foreground_agent_unchanged block fg_agent.jsonl "$DONE"
+sumstate() { # session task-id wrote(JSON list) verified(True|False)
+  python3 -c 'import json,sys; json.dump({"records":[],"done":{sys.argv[2]:{"wrote":json.loads(sys.argv[3]),"verified":sys.argv[4]=="True","tool_use_id":""}}}, open(sys.argv[5],"w"))' "$1" "$2" "$3" "$4" "$DISPATCH_STATE/$1.json"
+}
+mk bg_done_verified N:"[fast:m] fix: x||ax"; sumstate bg_done_verified ax '["/r/a.sh"]' True
+run notify_child_verified pass bg_done_verified.jsonl "$DONE"
+mk bg_done_unverified N:"[fast:m] fix: x||ay"; sumstate bg_done_unverified ay '["/r/a.sh","/r/b.sh"]' False
+run notify_child_unverified block bg_done_unverified.jsonl "$DONE"
+grep -q 'a.sh' < <(printf '{"transcript_path":"%s","last_assistant_message":"x"}' "$T/bg_done_unverified.jsonl" | python3 "$HOOK" 2>&1) || { echo "FAIL notify_child_unverified_names_files"; fail=1; }
+mk bg_done_nowrite N:"[fast:m] study||az"; sumstate bg_done_nowrite az '[]' True
+run notify_child_no_write pass bg_done_nowrite.jsonl "$DONE"
+# 找不到摘要：宣稱已推送且 live tree 乾淨才放行
+R="$T/repo"; git init -q "$R" && git -C "$R" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+PUSHED="已提交並推送 $R: abc1234..def5678  main -> main"
+mk nosum_clean N:"[fast:m] fix: x|$PUSHED|nx|"
+run notify_no_summary_pushed_clean pass nosum_clean.jsonl "$DONE"
+echo dirty > "$R/f.txt"
+run notify_no_summary_pushed_dirty block nosum_clean.jsonl "$DONE"
+rm "$R/f.txt"
+mk nosum_noclaim N:"[fast:m] fix: x|做完了 $R|nx|"
+run notify_no_summary_no_claim block nosum_noclaim.jsonl "$DONE"
+mk nosum_tests N:"[fast:m] fix: x|run-all 全過 $R|nx|"
+run notify_no_summary_tests_pass_clean pass nosum_tests.jsonl "$DONE"
+mk nosum_norepo N:"[fast:m] fix: x|已推送 abc1234..def5678 main -> main|nx|"
+run notify_no_summary_no_repo block nosum_norepo.jsonl "$DONE"
 
 printf 'not json' | python3 "$HOOK" >/dev/null 2>&1 || { echo "FAIL bad_json"; fail=1; }
 # R3：讀不到 transcript 擋一次，重試（stop_hook_active）放行

@@ -12,6 +12,9 @@ R5：可寫入 Agent 的 child 停止時，dispatch-state.py 把它內部的改�
 Bash 改檔不解析指令：bash-write-tracker.py 比對 Bash 前後的 git 工作區，把有變的路徑記進
 <state>/<session_id>/writes.jsonl，tool_use_id 對得上的 Bash 呼叫算改檔事件（路徑全是 .md/.txt 不算；
 該 Bash 本身符合 VERIFY_CMD 時以驗證優先）。
+背景啟動（Agent 的 tool_result 是 Async agent launched）本身不算改檔；改檔事實在完成通知抵達的回合才判斷：
+有 child 摘要（task-id 或 tool-use-id 對得上）→ 改檔且驗證過、或沒改檔都放行，改檔沒驗證才算改檔並點出檔案；
+沒有摘要 → 通知 result 宣稱已推送（..main -> main）或測試全過，且宣稱的 repo 工作區乾淨（git status --porcelain 為空）才放行，否則算改檔。
 最後一次改檔晚於最後一次驗證（或沒有驗證）→ exit 2。只改 .md / .txt 的回合放行。
 re-entry（stop_hook_active）放行；回覆以「阻塞：」加至少 6 個字的原因開頭放行。
 transcript 讀不到或解析出錯時擋一次，說明無法驗證（fail closed）；重試時 re-entry 放行。stdin 本身壞掉無從判斷是否 re-entry，放行。
@@ -21,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -91,6 +95,14 @@ def verify_offset(cmd: str) -> int | None:
 
 NOTIFY_STATUS = re.compile(r"<status>\s*completed\s*</status>")
 NOTIFY_WRITER = re.compile(r'<summary>\s*Agent\s+"(\[(?:fast|complex|rigorous):.*)"[^"]*</summary>', re.S)
+NOTIFY_SUMMARY = re.compile(r'<summary>\s*Agent\s+"(.*?)"[^"]*</summary>', re.S)
+NOTIFY_TASK = re.compile(r"<task-id>\s*(\S+?)\s*</task-id>")
+NOTIFY_TOOL = re.compile(r"<tool-use-id>\s*(\S+?)\s*</tool-use-id>")
+NOTIFY_RESULT = re.compile(r"<result>(.*?)</result>", re.S)
+ASYNC_LAUNCHED = re.compile(r"Async agent launched")
+PUSH_CLAIM = re.compile(r"[0-9a-f]{7,}\.\.[0-9a-f]{7,}\s+\S+\s+->\s+\S+|已推送|已經推送|\bpushed\b", re.I)
+TEST_CLAIM = re.compile(r"(?:run-all|測試|tests?\b)[^\n]{0,30}(?:全過|全數通過|全部通過|通過|all\s+pass(?:ed)?|\bpass(?:ed)?\b)", re.I)
+PATH_IN_TEXT = re.compile(r"(?:~|/(?:Users|home|private|tmp|var|opt|mnt))/[\w./@+-]+")
 BLOCKED = re.compile(r"\A\s*\**阻塞[:：][\s*]*\S[^\n]{5,}")
 
 
@@ -107,17 +119,60 @@ def real_user(entry: dict) -> bool:
     return False
 
 
-def notification_writer(entry: dict) -> str | None:
-    """completed 的可寫入 Agent task-notification → 回傳 Agent 描述，否則 None。"""
+def notification(entry: dict) -> dict | None:
+    """completed 的 Agent task-notification → {desc, writer, task_id, tool_use_id, result, cwd}，否則 None。
+    writer：描述帶 shoal lane 前綴，沒有摘要時才用它判斷。"""
     if entry.get("type") != "user":
         return None
     content = (entry.get("message") or {}).get("content")
     if isinstance(content, list):
         content = "".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
-    if not isinstance(content, str) or not content.lstrip().startswith("<task-notification>"):
+    if not isinstance(content, str) or not content.lstrip().startswith("<task-notification>") or not NOTIFY_STATUS.search(content):
         return None
-    m = NOTIFY_WRITER.search(content)
-    return m.group(1) if m and NOTIFY_STATUS.search(content) else None
+    pick = lambda rx: (m.group(1) if (m := rx.search(content)) else "")
+    return {
+        "desc": pick(NOTIFY_SUMMARY), "writer": bool(NOTIFY_WRITER.search(content)),
+        "task_id": pick(NOTIFY_TASK), "tool_use_id": pick(NOTIFY_TOOL), "result": pick(NOTIFY_RESULT),
+        "cwd": str(entry.get("cwd") or ""),
+    }
+
+
+def notification_writer(entry: dict) -> str | None:
+    """completed 的可寫入 Agent task-notification → 回傳 Agent 描述，否則 None。"""
+    n = notification(entry)
+    return n["desc"] if n and n["writer"] else None
+
+
+def _git_clean(d: str) -> bool | None:
+    """d 所在 repo 的工作區是否乾淨；不是 repo 或逾時回傳 None。"""
+    try:
+        top = subprocess.run(["git", "-C", d, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=1)
+        if top.returncode != 0 or not top.stdout.strip():
+            return None
+        st = subprocess.run(["git", "-C", top.stdout.strip(), "status", "--porcelain"], capture_output=True, text=True, timeout=2)
+        return st.returncode == 0 and not st.stdout.strip()
+    except Exception:
+        return None
+
+
+def claim_clean(n: dict) -> bool:
+    """沒有 child 摘要時的保守判斷：result 宣稱已推送或測試全過，且宣稱的 repo（result 內的路徑，沒有就用通知的 cwd）
+    工作區全都乾淨。找不到任何可檢查的 repo 算不乾淨。"""
+    text = n["result"]
+    if not (PUSH_CLAIM.search(text) or TEST_CLAIM.search(text)):
+        return False
+    dirs: list[str] = []
+    for raw in PATH_IN_TEXT.findall(text):
+        p = os.path.expanduser(raw).rstrip(".")
+        while p and p != "/" and not os.path.isdir(p):
+            p = os.path.dirname(p)
+        if p and p != "/":
+            dirs.append(p)
+    if not dirs and n["cwd"]:
+        dirs.append(n["cwd"])
+    results = [_git_clean(d) for d in dict.fromkeys(dirs)]
+    results = [r for r in results if r is not None]
+    return bool(results) and all(results)
 
 
 def load_turn(path: str) -> list[dict]:
@@ -131,7 +186,7 @@ def load_turn(path: str) -> list[dict]:
             if not isinstance(entry, dict) or entry.get("isSidechain"):
                 continue
             if real_user(entry):
-                turn = [entry] if notification_writer(entry) else []
+                turn = [entry] if notification(entry) else []
             else:
                 turn.append(entry)
     return turn
@@ -197,6 +252,22 @@ def tool_agent_ids(turn: list[dict]) -> dict[str, str]:
     return out
 
 
+def async_launched(turn: list[dict]) -> set[str]:
+    """tool_result 是 Async agent launched 的 Agent 呼叫（背景啟動，child 還在自己的 worktree 作業）。"""
+    out: set[str] = set()
+    for entry in turn:
+        content = (entry.get("message") or {}).get("content")
+        if entry.get("type") != "user" or not isinstance(content, list):
+            continue
+        for b in content:
+            if isinstance(b, dict) and b.get("type") == "tool_result":
+                inner = b.get("content")
+                text = inner if isinstance(inner, str) else "".join(x.get("text", "") for x in inner if isinstance(x, dict)) if isinstance(inner, list) else ""
+                if ASYNC_LAUNCHED.search(text):
+                    out.add(str(b.get("tool_use_id")))
+    return out
+
+
 def child_summary(children: dict, tool_use_id: object, agent_ids: dict[str, str]) -> dict | None:
     s = children.get(agent_ids.get(str(tool_use_id), ""))
     if not isinstance(s, dict):
@@ -213,15 +284,27 @@ def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None, 
     children = children or {}
     failed = failed or set()
     agent_ids = tool_agent_ids(turn) if children else {}
+    async_ids = async_launched(turn)
     last_edit = last_verify = -1
     targets: list[str] = []
     seq = 0
     for entry in turn:
-        desc = notification_writer(entry)
-        if desc is not None:
+        n = notification(entry)
+        if n is not None:
             seq += 1
-            last_edit = seq
-            targets.append(f"背景 Agent({desc})")
+            summ = children.get(n["task_id"]) or next((v for v in children.values() if isinstance(v, dict) and n["tool_use_id"] and v.get("tool_use_id") == n["tool_use_id"]), None)
+            if isinstance(summ, dict):
+                if summ.get("wrote") and summ.get("verified"):
+                    last_verify = seq
+                elif summ.get("wrote"):
+                    last_edit = seq
+                    targets.append(f"背景 Agent({n['desc']}) 內部改了 {'、'.join(map(str, summ['wrote'][:3]))} 但沒有驗證")
+            elif n["writer"]:
+                if claim_clean(n):
+                    last_verify = seq
+                else:
+                    last_edit = seq
+                    targets.append(f"背景 Agent({n['desc']})")
             continue
         content = (entry.get("message") or {}).get("content")
         if entry.get("type") != "assistant" or not isinstance(content, list):
@@ -238,6 +321,8 @@ def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None, 
                     targets.append(path or name)
             elif name == "Agent":
                 sub = inp.get("subagent_type") or ""
+                if sub in WRITER_AGENTS and b.get("id") in async_ids:
+                    continue
                 if sub in WRITER_AGENTS:
                     s = child_summary(children, b.get("id"), agent_ids)
                     if s and s.get("wrote") and s.get("verified"):
