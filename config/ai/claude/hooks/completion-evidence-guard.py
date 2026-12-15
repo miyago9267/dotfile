@@ -7,6 +7,8 @@
 背景 Agent 真正改完檔是在 task-notification（以 user 訊息進 transcript、開啟新回合）抵達時，
 所以 status 為 completed 且描述帶 shoal lane 前綴（[fast: / [complex: / [rigorous:）的 notification 也算改檔事件。
 驗證事件：Bash 指令符合 VERIFY_CMD，或 Agent 為 shoal:verifier / shoal:watcher。
+R5：可寫入 Agent 的 child 停止時，dispatch-state.py 把它內部的改檔與成功驗證摘要寫進 session state；
+摘要顯示改過檔且最後驗證晚於最後改檔，這個 Agent 算驗證，否則仍算改檔（沒有摘要＝原行為）。
 Bash 改檔不解析指令：bash-write-tracker.py 比對 Bash 前後的 git 工作區，把有變的路徑記進
 <state>/<session_id>/writes.jsonl，tool_use_id 對得上的 Bash 呼叫算改檔事件（路徑全是 .md/.txt 不算；
 該 Bash 本身符合 VERIFY_CMD 時以驗證優先）。
@@ -164,9 +166,53 @@ def load_bash_writes(session: str) -> dict[str, list[str]]:
     return out
 
 
-def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None) -> tuple[int, int, list[str], bool]:
-    """回傳 (最後改檔序號, 最後驗證序號, 改過的非文件目標, 是否有可寫入 Agent)。序號 -1 = 沒有。"""
+AGENT_ID = re.compile(r"agentId:\s*([0-9a-zA-Z]+)")
+
+
+def load_children(session: str) -> dict:
+    """讀 dispatch-state.py 在 SubagentStop 寫的 child 摘要 {agent_id: {wrote, verified, tool_use_id}}；讀不到回空。"""
+    base = os.environ.get("DISPATCH_STATE") or os.path.expanduser("~/.claude/state/dispatch")
+    try:
+        with open(os.path.join(base, re.sub(r"[^\w.-]", "_", session) + ".json"), encoding="utf-8") as fh:
+            done = json.load(fh).get("done")
+        return done if isinstance(done, dict) else {}
+    except Exception:
+        return {}
+
+
+def tool_agent_ids(turn: list[dict]) -> dict[str, str]:
+    """Agent 呼叫的 tool_result 文字帶 agentId，回傳 {tool_use_id: agent_id}。"""
+    out: dict[str, str] = {}
+    for entry in turn:
+        content = (entry.get("message") or {}).get("content")
+        if entry.get("type") != "user" or not isinstance(content, list):
+            continue
+        for b in content:
+            if isinstance(b, dict) and b.get("type") == "tool_result":
+                inner = b.get("content")
+                text = inner if isinstance(inner, str) else "".join(x.get("text", "") for x in inner if isinstance(x, dict)) if isinstance(inner, list) else ""
+                m = AGENT_ID.search(text)
+                if m:
+                    out[str(b.get("tool_use_id"))] = m.group(1)
+    return out
+
+
+def child_summary(children: dict, tool_use_id: object, agent_ids: dict[str, str]) -> dict | None:
+    s = children.get(agent_ids.get(str(tool_use_id), ""))
+    if not isinstance(s, dict):
+        s = next((v for v in children.values() if isinstance(v, dict) and v.get("tool_use_id") == tool_use_id), None)
+    return s
+
+
+def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None, children: dict | None = None,
+             failed: set[str] | None = None) -> tuple[int, int, list[str], bool]:
+    """回傳 (最後改檔序號, 最後驗證序號, 改過的非文件目標, 是否有可寫入 Agent)。序號 -1 = 沒有。
+    children：child 的摘要（R5）；可寫入 Agent 的摘要顯示改過檔且驗證過，算驗證而不是改檔。
+    failed：失敗的 tool_use_id，其中的 Bash 驗證不算（只有 child 摘要用，主流程維持原行為）。"""
     bash_writes = bash_writes or {}
+    children = children or {}
+    failed = failed or set()
+    agent_ids = tool_agent_ids(turn) if children else {}
     last_edit = last_verify = -1
     targets: list[str] = []
     seq = 0
@@ -193,13 +239,19 @@ def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None) 
             elif name == "Agent":
                 sub = inp.get("subagent_type") or ""
                 if sub in WRITER_AGENTS:
-                    last_edit = seq
-                    targets.append(f"Agent({sub})")
+                    s = child_summary(children, b.get("id"), agent_ids)
+                    if s and s.get("wrote") and s.get("verified"):
+                        last_verify = seq
+                        targets.append(f"Agent({sub})（內部已驗證）")
+                    else:
+                        last_edit = seq
+                        targets.append(f"Agent({sub})" + (f" 內部改了 {'、'.join(map(str, s['wrote'][:3]))} 但沒有驗證" if s and s.get("wrote") else ""))
                 elif sub in VERIFIER_AGENTS:
                     last_verify = seq
             elif name == "Bash":
                 if verify_offset(str(inp.get("command") or "")) is not None:
-                    last_verify = seq
+                    if b.get("id") not in failed:
+                        last_verify = seq
                 elif b.get("id") in bash_writes:
                     last_edit = seq
                     targets.append("Bash 改了 " + "、".join(bash_writes[b["id"]][:3]))
@@ -228,7 +280,7 @@ def main() -> None:
         if not path:
             raise FileNotFoundError("沒有 transcript_path")
         session = payload.get("session_id") or os.path.splitext(os.path.basename(path))[0]
-        last_edit, last_verify, targets, _ = classify(load_turn(path), load_bash_writes(str(session)))
+        last_edit, last_verify, targets, _ = classify(load_turn(path), load_bash_writes(str(session)), load_children(str(session)))
     except Exception as e:
         cannot_verify(type(e).__name__)
     if last_edit < 0 or last_verify > last_edit:

@@ -1650,6 +1650,13 @@
    "layer": "block",
    "test": "config/ai/claude/hooks/tests/test_hook_compile_guard.sh",
    "origin": "live hook 被分段修改時出現無法編譯的中間態（Phase A 的 SyntaxError 事故）"
+  },
+  {
+   "id": "HK-041",
+   "path": "config/ai/claude/hooks/dispatch-state.py",
+   "layer": "block",
+   "test": "config/ai/claude/hooks/tests/test_dispatch_state.sh",
+   "origin": "多層派工（深度三層）要有並行上限（同一 caller 3 個、整個 session 8 個存活 subagent），且 child 內部的改檔與驗證要歸到 session 層，main 收尾才不會誤擋 executor 內部派 verifier 驗證過的改動（multi-layer-dispatch R3 到 R5）"
   }
  ]
 }

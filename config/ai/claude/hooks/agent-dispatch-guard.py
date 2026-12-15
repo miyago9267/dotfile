@@ -7,6 +7,8 @@
 - neon、codex 先前在本 session 回報過 NEON_UNAVAILABLE / CODEX_UNAVAILABLE → 同一個 subagent_type 再派一律 deny，
   訊息指出 fallback role（R16）。記錄由 PostToolUse(Agent|Task) 模式（參數 post）寫進
   ~/.claude/state/agent-unavailable/<session>.json。
+- 通過上面檢查後呼叫 dispatch-state.py 的 admit()：同一 caller 3 個、整個 session 8 個存活 subagent 時 deny（R4），
+  否則記錄這次派工（R3）。
 輸入無法解析時視為沒有這次派工要檢查，不輸出。
 """
 from __future__ import annotations
@@ -107,6 +109,15 @@ def main() -> None:
         return
     tool_input = payload.get("tool_input")
     reason = verdict(tool_input, str(payload.get("session_id") or "")) if isinstance(tool_input, dict) else None
+    if reason is None and isinstance(tool_input, dict):
+        try:  # R3、R4：放行才記錄派工；超過並行上限 deny；state 出錯由 admit 自己放行
+            here = os.path.dirname(os.path.abspath(__file__))
+            spec = importlib.util.spec_from_file_location("dispatch_state", os.path.join(here, "dispatch-state.py"))
+            ds = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(ds)
+            reason = ds.admit(payload)
+        except Exception:
+            reason = None
     if reason:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse", "permissionDecision": "deny",

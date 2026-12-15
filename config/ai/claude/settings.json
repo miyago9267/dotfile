@@ -2,6 +2,7 @@
   "env": {
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "100",
     "SHOAL_GUARD_LANG": "zh-TW",
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "3",
     "CLAUDE_CODE_THISTLE_GREBE": "counter_steer",
     "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1",
     "STINGRAY": "1",
@@ -297,6 +298,22 @@
             "type": "command",
             "command": "python3 ~/dotfile/config/ai/claude/hooks/stop-gate.py",
             "timeout": 8
+          },
+          {
+            "type": "command",
+            "command": "python3 ~/dotfile/config/ai/claude/hooks/dispatch-state.py stop",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/dotfile/config/ai/claude/hooks/dispatch-state.py start",
+            "timeout": 5
           }
         ]
       }
