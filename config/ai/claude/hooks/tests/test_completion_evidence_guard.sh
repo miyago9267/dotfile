@@ -90,6 +90,14 @@ for c in "pytest -q" "go test ./..." "bun test" "npm test" "npx tsc --noEmit" "j
   mk "v$$" U "E:/r/a.sh" "B:$c"
   run "verify_cmd[$c]" pass "v$$.jsonl" "$DONE"
 done
+for c in "FOO=1 pytest -q" "cd d && bash tests/run-all.sh >/dev/null 2>&1"; do
+  mk "v$$" U "E:/r/a.sh" "B:$c"
+  run "verify_cmd[$c]" pass "v$$.jsonl" "$DONE"
+done
+for c in "echo pytest" "git commit -m 'run pytest'" $'python3 - <<\'EOF\'\nbash tests/run-all.sh\nEOF'; do
+  mk "m$$" U "E:/r/a.sh" "B:$c"
+  run "mention_not_verify[${c%%$'\n'*}]" block "m$$.jsonl" "$DONE"
+done
 mk benign U "E:/r/a.sh" "B:git status"
 run git_status_is_not_verify block benign.jsonl "$DONE"
 

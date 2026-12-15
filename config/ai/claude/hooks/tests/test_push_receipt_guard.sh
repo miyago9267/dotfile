@@ -90,4 +90,28 @@ newrepo rn; echo b >> a.sh; commit a.sh
 trk pre c3 "$R" "cd $OUT && bash tests/t.sh"; trk post c3 "$R" "cd $OUT && bash tests/t.sh"
 denied "$R" "git push"; ck cd_non_git_no_receipt_deny $?
 
+# 17 只是「提到」驗證字樣（heredoc、引號、echo）不記收據
+nr() { # 名稱 指令：pre+post 後，在 r 的 HEAD 提交，確認沒有收據（deny）
+  newrepo "$1"; echo b >> a.sh; trk pre m1 "$R" "$2"; trk post m1 "$R" "$2"; commit a.sh
+  denied "$R" "git push"; ck "$1" $?
+}
+nr mention_heredoc $'cat x.jsonl; python3 - <<\'EOF\'\nVERIFY_CMD = pytest\nbash tests/run-all.sh\nEOF'
+nr mention_squote "P='{\"command\":\"bash tests/run-all.sh\"}'; echo \"\$P\" | python3 tracker.py pre"
+nr mention_echo 'echo pytest'
+nr mention_commit_msg 'git commit -m "run pytest and go test"'
+# 18 在指令位置執行才記收據
+yes_r() { # 名稱 指令
+  newrepo "$1"; echo b >> a.sh; c=${2//%R/$R}; w=$R; [ "$c" = "$2" ] || w=$OUT; trk pre m2 "$w" "$c"; trk post m2 "$w" "$c"; commit a.sh
+  quiet "$R" "git push"; ck "$1" $?
+}
+yes_r exec_cd_runall 'cd %R && bash tests/run-all.sh >/dev/null 2>&1'
+yes_r exec_env_pytest 'FOO=1 pytest -q'
+yes_r exec_time_wrapper 'time bash tests/t.sh | tail -n 3'
+# 19 git status 失敗（逾時）時 pre 檔照寫、收據照記
+SHIM="$T/shim"; mkdir -p "$SHIM"; REALGIT=$(command -v git)
+printf '#!/bin/sh\ncase " $* " in *" status "*) exit 1;; esac\nexec %s "$@"\n' "$REALGIT" > "$SHIM/git"; chmod +x "$SHIM/git"
+newrepo rs; echo b >> a.sh
+PATH="$SHIM:$PATH" trk pre s1 "$R" "bash tests/t.sh"; PATH="$SHIM:$PATH" trk post s1 "$R" "bash tests/t.sh"; commit a.sh
+quiet "$R" "git push"; ck status_fail_receipt_allow $?
+
 [ $fail = 0 ] && echo "all passed"; exit $fail

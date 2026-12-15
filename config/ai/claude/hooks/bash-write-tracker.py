@@ -8,11 +8,12 @@ post：重算後找出內容有變的路徑，附加一行 {tool_use_id, repo, p
 edit（PostToolUse Edit 類）：把 {agent, path, t} 記進 edits.jsonl。並行時 post 會扣掉同一時間窗內
 其他 agent（agent_id 不同，沒有 agent_id 視為 main）用 Edit 類工具改的路徑，避免算到這次 Bash 頭上；
 其他 agent 的 Bash 時間窗重疊則由 guard 讀取時扣除。
-驗證收據：pre 時若指令符合 completion-evidence-guard 的 VERIFY_CMD（同一份 regex，用 importlib 載入），
+驗證收據：pre 時若指令在指令位置執行驗證（completion-evidence-guard 的 verify_offset，用 importlib 載入；
+heredoc 與引號內只是提到不算），
 用暫存 index（複製真 index、`git add -A`、`git write-tree`）算出工作區 tree 存進 pre 檔（verify_tree、
 receipt、command）；post（只在指令成功時觸發）讀到後附加 {tree, t, cmd} 到收據檔，路徑由
 push-receipt-guard.py 的 receipt_file 決定（RECEIPT_STATE 可覆寫），push-receipt-guard 讀它放行推送。
-算 tree 失敗不影響原本的 snapshot 記錄。
+算 tree 失敗不影響原本的 snapshot 記錄；反過來 git status 逾時也不影響收據（pre 檔照寫、post 先寫收據再做 snapshot）。
 state 預設 ~/.claude/state/bash-write，可用 BASH_WRITE_STATE 覆寫。
 非 git、解析失敗、git 逾時一律靜默 exit 0，不擋 Bash，也不輸出 permissionDecision。
 """
@@ -52,11 +53,11 @@ def verify_receipt_info(cwd: str, command: str) -> dict:
     """驗證類指令：回傳 {verify_tree, receipt, command}；收據的 repo 由指令的 cd / git -C 決定。
     不是驗證指令、目標不是 git repo 或任何失敗都回傳空 dict。"""
     try:
-        m = load_sibling("completion-evidence-guard.py").VERIFY_CMD.search(command)
-        if not m:
+        off = load_sibling("completion-evidence-guard.py").verify_offset(command)
+        if off is None:
             return {}
         push = load_sibling("push-receipt-guard.py")
-        target = push.target_dir(cwd, command[:m.start()], command[:m.start()])
+        target = push.target_dir(cwd, command[:off], command[:off])
         if not os.path.isdir(target):
             return {}
         root = git(target, "rev-parse", "--show-toplevel").decode().strip()
@@ -143,12 +144,17 @@ def main() -> None:
             with open(os.path.join(base, "edits.jsonl"), "a", encoding="utf-8") as fh:
                 fh.write(json.dumps({"agent": agent, "path": path, "t": time.time()}, ensure_ascii=False) + "\n")
         return
-    root, now = snapshot(cwd)
     if mode == "pre":
+        info = verify_receipt_info(cwd, str((payload.get("tool_input") or {}).get("command") or ""))
+        try:
+            root, now = snapshot(cwd)
+        except Exception:
+            if not info:
+                return
+            root, now = None, {}
         os.makedirs(base, exist_ok=True)
         with open(pre_file, "w", encoding="utf-8") as fh:
-            json.dump({"repo": root, "state": now, "t0": time.time(),
-                       **verify_receipt_info(cwd, str((payload.get("tool_input") or {}).get("command") or ""))}, fh)
+            json.dump({"repo": root, "state": now, "t0": time.time(), **info}, fh)
         return
     with open(pre_file, encoding="utf-8") as fh:
         before = json.load(fh)
@@ -160,6 +166,7 @@ def main() -> None:
                 fh.write(json.dumps({"tree": before["verify_tree"], "t": time.time(), "cmd": before.get("command", "")}, ensure_ascii=False) + "\n")
         except OSError:
             pass
+    root, now = snapshot(cwd)
     if before.get("repo") != root:
         return
     old = before["state"]

@@ -24,16 +24,68 @@ EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 WRITER_AGENTS = {"shoal:applier", "shoal:executor", "shoal:security-executor", "general-purpose", "claude", "fork"}
 VERIFIER_AGENTS = {"shoal:verifier", "shoal:watcher"}
 DOC_SUFFIXES = (".md", ".txt")
+_RUNNER = r"(?:(?:bash|sh|zsh|python3?)\s+(?:-\S+\s+)*)?"
 VERIFY_CMD = re.compile(
-    r"(^|[\s;&|(])("
-    r"pytest|py\.test|go\s+(test|vet|build)|bun\s+(test|run\s+(test|lint|typecheck|build|check))|"
-    r"(npm|pnpm|yarn)\s+(run\s+)?(test|lint|typecheck|build|check)|npx\s+(tsc|vitest|jest|eslint)|"
-    r"tsc|vitest|jest|eslint|ruff|mypy|pyright|flake8|shellcheck|shfmt|cargo\s+(test|check|clippy|build)|make\s+(test|check|lint|build)|"
-    r"python3?\s+-m\s+(pytest|unittest|py_compile)|bash\s+-n|zsh\s+-n|jq\s+-e|"
-    r"(bash|sh|zsh)\s+\S*tests?/\S*|\S*run-all\.sh|\S*run_tests\.py|\S*rules_audit\.py|\S*mutation_gate\.sh|\S*check\.sh|"
-    r"(terraform|tofu)\s+(validate|plan)|yamllint|helm\s+(lint|template)|actionlint|hadolint|kubectl\b[^;&|]*--dry-run\S*"
-    r")(\s|$|;|&|\|)"
+    r"(?:"
+    r"pytest|py\.test|go\s+(?:test|vet|build)|bun\s+(?:test|run\s+(?:test|lint|typecheck|build|check))|"
+    r"(?:npm|pnpm|yarn)\s+(?:run\s+)?(?:test|lint|typecheck|build|check)|npx\s+(?:tsc|vitest|jest|eslint)|"
+    r"tsc|vitest|jest|eslint|ruff|mypy|pyright|flake8|shellcheck|shfmt|cargo\s+(?:test|check|clippy|build)|make\s+(?:test|check|lint|build)|"
+    r"python3?\s+-m\s+(?:pytest|unittest|py_compile)|bash\s+-n|zsh\s+-n|jq\s+-e|"
+    r"(?:bash|sh|zsh)\s+\S*tests?/\S*|"
+    + _RUNNER + r"(?:\S*run-all\.sh|\S*run_tests\.py|\S*rules_audit\.py|\S*mutation_gate\.sh|\S*check\.sh)|"
+    r"(?:terraform|tofu)\s+(?:validate|plan)|yamllint|helm\s+(?:lint|template)|actionlint|hadolint|kubectl\b[^;&|]*--dry-run\S*"
+    r")(?:\s|$)"
 )
+_HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2(?=\n|$)", re.S)
+_SEGMENT = re.compile(r"[^;&|()\n]+")
+_PREFIX = re.compile(
+    r"\s+|[A-Za-z_]\w*=\S*\s+|(?:time|env|nohup|command|exec|if|then|elif|do|while|until|!|\{)\s+|"
+    r"(?:uv|poetry|pipenv)\s+run\s+|timeout\s+\S+\s+"
+)
+
+
+def _mask(cmd: str) -> tuple[str, str]:
+    """回傳 (去 heredoc 內容, 再去引號內容)；被遮的字元換成 x，長度不變，偏移與原字串對齊。"""
+    out = list(cmd)
+    for m in _HEREDOC.finditer(cmd):
+        for i in range(m.start(3), m.end(3)):
+            out[i] = "x"
+    cmd = "".join(out)
+    heredoc_masked = cmd
+    i, n = 0, len(cmd)
+    while i < n:
+        c = cmd[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c in "'\"":
+            j = i + 1
+            while j < n and cmd[j] != c:
+                j += 2 if (c == '"' and cmd[j] == "\\") else 1
+            for k in range(i + 1, min(j, n)):
+                out[k] = "x"
+            i = j + 1
+            continue
+        i += 1
+    return heredoc_masked, "".join(out)
+
+
+def verify_offset(cmd: str) -> int | None:
+    """回傳驗證指令在 cmd 中的起點；只認在指令位置（開頭或 ; & | ( 換行之後，可略過環境變數、time、env 等）
+    執行的驗證，heredoc 與引號內的提及不算。沒有則回傳 None。"""
+    plain, masked = _mask(cmd)
+    for seg in _SEGMENT.finditer(masked):
+        pos, end = seg.start(), seg.end()
+        while pos < end:
+            m = _PREFIX.match(masked, pos, end)
+            if not m:
+                break
+            pos = m.end()
+        if pos < end and VERIFY_CMD.match(plain, pos, end):
+            return pos
+    return None
+
+
 NOTIFY_STATUS = re.compile(r"<status>\s*completed\s*</status>")
 NOTIFY_WRITER = re.compile(r'<summary>\s*Agent\s+"(\[(?:fast|complex|rigorous):.*)"[^"]*</summary>', re.S)
 BLOCKED = re.compile(r"\A\s*\**阻塞[:：]")
@@ -145,7 +197,7 @@ def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None) 
                 elif sub in VERIFIER_AGENTS:
                     last_verify = seq
             elif name == "Bash":
-                if VERIFY_CMD.search(str(inp.get("command") or "")):
+                if verify_offset(str(inp.get("command") or "")) is not None:
                     last_verify = seq
                 elif b.get("id") in bash_writes:
                     last_edit = seq

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse(Bash) hook：推送（git push）或開 PR（gh pr create）前，要求「要推出去的內容」有成功驗證過的收據。
 
-收據由 bash-write-tracker.py 產生：驗證類 Bash（符合 completion-evidence-guard 的 VERIFY_CMD）成功結束時，
+收據由 bash-write-tracker.py 產生：驗證類 Bash（在指令位置執行 completion-evidence-guard 認定的驗證指令，見 verify_offset）成功結束時，
 記下當時工作區的 tree，存在 ${RECEIPT_STATE:-~/.claude/state/receipts}/<sha1(realpath(git common dir))[:16]>.jsonl。
 檢查流程：
 1. 指令含 `git [-C dir] push` 或 `gh pr create` 才檢查，其他一律不輸出。
