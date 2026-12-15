@@ -246,9 +246,9 @@ def tool_agent_ids(turn: list[dict]) -> dict[str, str]:
             if isinstance(b, dict) and b.get("type") == "tool_result":
                 inner = b.get("content")
                 text = inner if isinstance(inner, str) else "".join(x.get("text", "") for x in inner if isinstance(x, dict)) if isinstance(inner, list) else ""
-                m = AGENT_ID.search(text)
-                if m:
-                    out[str(b.get("tool_use_id"))] = m.group(1)
+                ids = AGENT_ID.findall(text)
+                if ids:
+                    out[str(b.get("tool_use_id"))] = ids[-1]
     return out
 
 
@@ -279,7 +279,7 @@ def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None, 
              failed: set[str] | None = None) -> tuple[int, int, list[str], bool]:
     """回傳 (最後改檔序號, 最後驗證序號, 改過的非文件目標, 是否有可寫入 Agent)。序號 -1 = 沒有。
     children：child 的摘要（R5）；可寫入 Agent 的摘要顯示改過檔且驗證過，算驗證而不是改檔。
-    failed：失敗的 tool_use_id，其中的 Bash 驗證不算（只有 child 摘要用，主流程維持原行為）。"""
+    failed：失敗的 tool_use_id，其中的 Bash 與 verifier／watcher 驗證不算（只有 child 摘要用，主流程維持原行為）。"""
     bash_writes = bash_writes or {}
     children = children or {}
     failed = failed or set()
@@ -326,13 +326,13 @@ def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None, 
                 if sub in WRITER_AGENTS:
                     s = child_summary(children, b.get("id"), agent_ids)
                     if s and s.get("wrote") and s.get("verified"):
-                        last_verify = seq
-                        targets.append(f"Agent({sub})（內部已驗證）")
+                        targets.append(f"Agent({sub})（內部已驗證）")  # 只擔保自己的改動，不蓋掉其他未驗證的改檔
                     else:
                         last_edit = seq
                         targets.append(f"Agent({sub})" + (f" 內部改了 {'、'.join(map(str, s['wrote'][:3]))} 但沒有驗證" if s and s.get("wrote") else ""))
                 elif sub in VERIFIER_AGENTS:
-                    last_verify = seq
+                    if b.get("id") not in failed:
+                        last_verify = seq
             elif name == "Bash":
                 if verify_offset(str(inp.get("command") or "")) is not None:
                     if b.get("id") not in failed:

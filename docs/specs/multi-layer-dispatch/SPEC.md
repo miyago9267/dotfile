@@ -96,3 +96,5 @@ priority: high
 - R5 實作：SubagentStop 讀 `agent_transcript_path`，用 `completion-evidence-guard.classify()` 分析 child 的 Edit 類工具、tracker 的 Bash 改檔（writes.jsonl 已經用 agent_id 記在 session 目錄）與驗證指令，結果 `{wrote, verified}` 寫進 `dispatch/<session>.json` 的 `done[agent_id]`。驗證只認成功的指令（tool_result 沒有 `is_error`）；內部派的 shoal:verifier / watcher 算驗證，內部再派的可寫入 agent 用它自己的摘要遞迴判斷（巢狀）。main 的 Agent 呼叫對到摘要的方式：tool_result 的 `agentId`，或配對紀錄的 `tool_use_id`。摘要顯示改過檔且驗證在最後改檔之後 → 這個 Agent 算驗證；摘要顯示改過檔未驗證 → 算改檔，訊息點出內部改的檔；沒有摘要或沒改檔 → 原行為。
 - 驗證收據（push-receipt）本來就是以 repo tree 為單位寫在 repo 層的收據檔，不分 agent，所以不另外搬；R5 只處理 completion-evidence 看不到 child 內部這一段。
 - 沒有做 R6、R7（shoal repo）。
+
+2026-12-16 審查補洞（codex-agy-routing R6 A/B 的 T3）：child 的內部驗證摘要只擔保自己的改動，不再蓋掉 main 或其他 child 先前未驗證的改檔；失敗或被拒的 verifier、watcher 不算驗證；省略 `subagent_type` 的派工紀錄以 `general-purpose` 記錄，配得上 SubagentStart；agentId 取回報文字最後一個；第二次 Stop 摘要失敗時丟掉上一次的摘要。未處理（低）：放行後被其他 guard 拒絕的孤兒紀錄會劫持配對、背景啟動的驗證指令一啟動就算驗證、`tool_use_id` fallback 可能錯配。

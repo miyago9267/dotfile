@@ -150,7 +150,7 @@ def admit(payload: dict) -> str | None:
                 {
                     "caller": caller,
                     "tool_use_id": str(payload.get("tool_use_id") or ""),
-                    "subagent_type": norm(ti.get("subagent_type")),
+                    "subagent_type": norm(ti.get("subagent_type")) or "general-purpose",  # 省略時 harness 預設，SubagentStart 以此型別回報
                     "t": now,
                 }
             ]
@@ -245,7 +245,9 @@ def stop(payload: dict) -> None:
         st = load(session)
         mine = [r for r in st["records"] if r.get("agent_id") == agent_id]
         st["records"] = [r for r in st["records"] if r.get("agent_id") != agent_id]
-        if summary is not None:
+        if summary is None:
+            st["done"].pop(agent_id, None)  # 摘要失敗時不沿用上一次 Stop 的驗證結果
+        else:
             prev = st["done"].get(agent_id) or {}
             tuid = (
                 (mine[0].get("tool_use_id") if mine else None)

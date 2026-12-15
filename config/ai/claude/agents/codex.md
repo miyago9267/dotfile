@@ -133,4 +133,4 @@ command codex exec -m gpt-6.3-astra -c model_reasoning_effort="medium" --sandbox
 - 同一 prompt 不重跑
 - 預設 `gpt-6.3-astra` 加 `medium`；brief 沒說難題不升檔
 - prompt 內不放 secrets / production credentials；遇敏感範圍回報「阻塞：」
-- 2026-12-16 起 codex 與 neon 兩條路由為試行（R6 的 A/B 完成前），預設仍是 Claude role
+- 2026-12-16 R6 A/B 完成，codex 與 neon 兩條路由轉為正式（結果見 codex-agy-routing SPEC「R6 A/B 結果」）；lane 失敗或回報 `*_UNAVAILABLE` 時改派原本的 Claude role

@@ -100,7 +100,7 @@ printf 'not json' | python3 "$HOOK" stop; [ $? = 0 ] || bad "stop 壞輸入"
 printf 'not json' | python3 "$HOOK" start; [ $? = 0 ] || bad "start 壞輸入"
 
 # --- R5：child 內部驗證歸到 session，main 收尾 ---
-child() { # 檔名 步驟... ：E:path / B:cmd（成功）/ F:cmd（失敗）/ A:type:id（內部 Agent，id 為 tool_use_id）
+child() { # 檔名 步驟... ：E:path / B:cmd（成功）/ F:cmd（失敗）/ A:type:id（內部 Agent，id 為 tool_use_id）/ X:type:id（失敗的內部 Agent）
   local out="$T/$1.jsonl"; shift
   python3 - "$out" "$@" <<'PY'
 import json, sys
@@ -114,7 +114,7 @@ for i, s in enumerate(steps):
     else:
         sub, _, tid = v.rpartition(":"); name, inp = "Agent", {"subagent_type": sub, "prompt": "x"}
     rows.append({"type": "assistant", "isSidechain": True, "message": {"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": name, "input": inp}]}})
-    rows.append({"type": "user", "isSidechain": True, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": "ok", **({"is_error": True} if k == "F" else {})}]}})
+    rows.append({"type": "user", "isSidechain": True, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": "ok", **({"is_error": True} if k in "FX" else {})}]}})
 open(out, "w").write("\n".join(json.dumps(r) for r in rows) + "\n")
 PY
 }
@@ -190,6 +190,50 @@ expect r5_pair_fallback allow "$(stopgate $S m8)"
 # transcript 讀不到：摘要失敗只記 log，main 維持原行為（擋）
 main_tr m9 tm9 a9; ev stop r5i a9 shoal:executor "$T/not-exist.jsonl"
 expect r5_missing_transcript block "$(stopgate r5i m9)"
+
+# --- 4ea00f9 審查補洞（2026-12-16 R6 A/B）---
+# 省略 subagent_type：admit 記成 general-purpose，SubagentStart 配得上、Stop 清得掉
+S=r6a
+printf '%s' '{"session_id":"r6a","tool_use_id":"tn1","tool_input":{"prompt":"x"}}' | python3 "$GUARD"
+ev start $S nt1 general-purpose
+expect notype_paired nt1 "$(recs $S '.records[0].agent_id')"
+ev stop $S nt1 general-purpose
+expect notype_removed 0 "$(recs $S '.records|length')"
+# 外層已驗證的 child 不蓋掉 main 自己先前未驗證的 Edit
+child v1 "E:/r/a.sh" "B:bash tests/test_a.sh"; ev stop r6b ev1 shoal:executor "$T/v1.jsonl"
+python3 - "$T/r6_mask.jsonl" <<'PY'
+import json, sys
+a = lambda i, name, inp: {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": i, "name": name, "input": inp}]}}
+r = lambda i, t: {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": i, "content": t}]}}
+rows = [{"type": "user", "message": {"role": "user", "content": "做事"}}, a("e1", "Edit", {"file_path": "/r/main.sh"}), r("e1", "ok"),
+        a("tv", "Agent", {"subagent_type": "shoal:executor", "prompt": "x"}), r("tv", "agentId: ev1")]
+open(sys.argv[1], "w").write("\n".join(json.dumps(x) for x in rows) + "\n")
+PY
+expect r6_main_edit_not_masked block "$(stopgate r6b r6_mask)"
+# 並行兩個 executor：先派的未驗證、後派的已驗證 → 仍擋
+child u1 "E:/r/u.sh"; ev stop r6c eu1 shoal:executor "$T/u1.jsonl"
+child v2 "E:/r/v.sh" "B:bash tests/test_v.sh"; ev stop r6c ev2 shoal:executor "$T/v2.jsonl"
+python3 - "$T/r6_par.jsonl" <<'PY'
+import json, sys
+a = lambda i: {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": i, "name": "Agent", "input": {"subagent_type": "shoal:executor", "prompt": "x"}}]}}
+r = lambda i, t: {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": i, "content": t}]}}
+rows = [{"type": "user", "message": {"role": "user", "content": "做事"}}, a("pu"), a("pv"), r("pu", "agentId: eu1"), r("pv", "agentId: ev2")]
+open(sys.argv[1], "w").write("\n".join(json.dumps(x) for x in rows) + "\n")
+PY
+expect r6_parallel_unverified block "$(stopgate r6c r6_par)"
+# child 內部派的 verifier 被拒或失敗，不算驗證
+child fv "E:/r/f.sh" "X:shoal:verifier:fv1"; ev stop r6d efv shoal:executor "$T/fv.jsonl"
+expect r6_failed_verifier_unverified false "$(recs r6d '.done.efv.verified')"
+# 外層回報引述內層 agentId：取最後一個（harness 附在結尾的）
+child w1 "E:/r/w.sh"; ev stop r6e iw1 shoal:executor "$T/w1.jsonl"
+child w0 "E:/r/w.sh" "B:bash tests/test_w.sh"; ev stop r6e iw0 shoal:executor "$T/w0.jsonl"
+main_tr r6_quote tq iw1; sed -i.bak 's/done\\nagentId: iw1/quoted agentId: iw0 ok\\nagentId: iw1/' "$T/r6_quote.jsonl"
+expect r6_last_agentid block "$(stopgate r6e r6_quote)"
+# 第二次 Stop 摘要失敗：不沿用第一次的 verified
+ev stop r6f sk1 shoal:executor "$T/v1.jsonl"
+expect r6_first_summary true "$(recs r6f '.done.sk1.verified')"
+ev stop r6f sk1 shoal:executor "$T/not-exist.jsonl"
+expect r6_stale_done_dropped null "$(recs r6f '.done.sk1.verified')"
 
 [ $fail = 0 ] && echo "PASS test_dispatch_state"
 exit $fail
