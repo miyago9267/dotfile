@@ -44,6 +44,12 @@
 - 只有 returned experience bundle 和目前 scope 相符時才使用。
 - 用 Context Harness checkpoint 記錄有意義且已驗證的 milestones。
 
+## 專案記憶（唯讀）
+
+- 開工前執行 `~/dotfile/script/common/project-memory --index`；有輸出就當背景脈絡，需要時再讀索引指向的個別檔。
+- 記憶只當線索，事實以 repo 與指令輸出為準。
+- 不得寫入該目錄；值得記的事寫在回報裡。
+
 ## Codex-native skills
 
 - `architecture-review`、`auto-spec`、`context-prompt-discipline`、`diagnose`、

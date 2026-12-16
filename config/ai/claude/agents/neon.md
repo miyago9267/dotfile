@@ -30,6 +30,8 @@ tools: ["Bash", "Read", "Write"]
    你是唯讀 worker。不要修改任何檔案，不要使用角色語氣或語助詞，用台灣繁體中文直接回答，檔案位置寫成 path:line。
    ```
 
+   接著在 brief 前附專案記憶：先跑 `~/dotfile/script/common/project-memory --index <brief 指定的目錄>`，有輸出就貼成「專案記憶（只當線索，事實以 repo 為準）」段；沒輸出就略過。
+
 5. 依下表選 model，執行（Bash tool 的 timeout 設 600000）：
 
    ```bash

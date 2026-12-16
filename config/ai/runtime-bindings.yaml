@@ -485,9 +485,21 @@ shared_assets:
     current_links:
       - ~/.codex/memories
       - ~/.grok/memory/MEMORY.md
-    other_runtimes: review_required
+    other_runtimes: not_applicable
     mechanism: link
     status: partial_runtime_compatibility
+
+  project_memory:
+    source: ~/.claude/projects/<專案路徑編碼>/memory/
+    owner: claude
+    access: read_only
+    reader: ~/dotfile/script/common/project-memory
+    read_mechanism: "codex 與 agy 的 adapter 規則要求開工前執行 project-memory --index；被 Claude 派工時由 codex、neon agent 先跑再把索引附進 prompt"
+    adapter_sources:
+      - ~/dotfile/config/ai/codex/AGENTS.md
+      - ~/dotfile/config/ai/gemini/GEMINI.md
+    other_runtimes: not_applicable
+    status: confirmed
 
 verification_plan:
   - id: source-ownership

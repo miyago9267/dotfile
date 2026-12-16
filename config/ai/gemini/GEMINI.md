@@ -32,6 +32,12 @@
   workflows 存在。
 - 不要把 Claude quota、bootstrap 或 session-specific behavior 帶進 Gemini。
 
+## 專案記憶（唯讀）
+
+- 開工前執行 `~/dotfile/script/common/project-memory --index`；有輸出就當背景脈絡，需要時再讀索引指向的個別檔。
+- 記憶只當線索，事實以 repo 與指令輸出為準。
+- 不得寫入該目錄；值得記的事寫在回報裡。
+
 ## Google-first routing
 
 - 遇到 GCP、Google Workspace、Firebase、BigQuery、Google APIs 或 Gemini APIs，

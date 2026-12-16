@@ -92,6 +92,8 @@ command codex exec -m gpt-6.3-astra -c model_reasoning_effort="medium" --sandbox
 [輸出格式] <bullet / diff / N 字內報告 / JSON 等，必須指定字數或行數上限>
 ```
 
+組 prompt 前先跑 `~/dotfile/script/common/project-memory --index <repo>`（唯讀）；有輸出就把索引原文附在 [Context] 後，並註明「專案記憶只當線索，事實以 repo 為準，不得寫入記憶目錄」。實作類在 worktree 跑時 `<repo>` 仍填真實 repo；沒輸出就略過。
+
 例外：無 prompt 子任務時走 `codex review`（對當前 diff），不套模板。
 
 ## 回報格式

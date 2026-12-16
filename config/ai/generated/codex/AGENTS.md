@@ -101,7 +101,8 @@
   scope 與 acceptance。skill 保持單一清楚的能力。
 - external、production、privileged、credential 或不可逆操作，先確認 target、
   blast radius、rollback 與 authority。專案內刪檔、停掉自己啟動的 process，以及
-  在 Miyago 自己機器上做的 local git 操作（不含推送）不在此列，直接做。
+  在 Miyago 自己機器上做的 local git 操作，以及提交後推送 Miyago 自己 repo 的
+  目前分支（不含 force push），不在此列，直接做。
 
 ## Coding
 
@@ -190,7 +191,8 @@
 - 他的記憶和紀錄對不上時，照他說的做，並順手更新紀錄。
 - 接手陌生 repo 時，先產出一份地圖（結構、入口、怎麼跑），再由他決定下一步。
 - 驗證要準不要多：低風險、可逆的改動直接做並跑最小 check，高風險才派獨立 verifier。
-- 自己的 repo 改完並驗證過，agent 直接在本機提交；推送另外問。
+- 自己的 repo 改完並驗證過，agent 直接提交並推送目前分支，不停下來問；release 先問。
+- Review 他自己的 code：先列會出事的問題，再看可讀性（命名、結構）；小 nitpick 省略。
 - 需求有兩種解讀時，選錯會造成外部影響、無法還原或大量重做，才先問一句；其他情況照推薦的解讀做，結尾說明假設，讓他改。
 
 ## 常用表達與語意
@@ -263,6 +265,12 @@
   `agent-workflow session-start --runtime codex --cwd "$PWD"`.
 - 只有 returned experience bundle 和目前 scope 相符時才使用。
 - 用 Context Harness checkpoint 記錄有意義且已驗證的 milestones。
+
+## 專案記憶（唯讀）
+
+- 開工前執行 `~/dotfile/script/common/project-memory --index`；有輸出就當背景脈絡，需要時再讀索引指向的個別檔。
+- 記憶只當線索，事實以 repo 與指令輸出為準。
+- 不得寫入該目錄；值得記的事寫在回報裡。
 
 ## Codex-native skills
 
