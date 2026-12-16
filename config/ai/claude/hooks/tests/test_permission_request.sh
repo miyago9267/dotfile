@@ -9,6 +9,26 @@ export PERMISSION_REQUESTS_LOG="$T/log.jsonl"
 export PERMISSION_REQUEST_BUDGET=10   # run-all 平行跑時 pre-bash 會變慢；逾時案例另外設 1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 W="$T/work"; mkdir -p "$W"
+# 假 kubeconfig：不讓測試吃到執行機器的 current-context；只寫檔，不連線。
+cat > "$T/kubeconfig" <<'EOF'
+apiVersion: v1
+kind: Config
+current-context: gke_x_production
+clusters:
+- name: gke_x_production
+  cluster:
+    server: https://127.0.0.1:1
+contexts:
+- name: gke_x_production
+  context:
+    cluster: gke_x_production
+    user: fake
+users:
+- name: fake
+  user:
+    token: fake
+EOF
+export KUBECONFIG="$T/kubeconfig"
 fail=0
 bad() { echo "FAIL $*"; fail=1; }
 
@@ -54,7 +74,8 @@ check delete_remote_colon deny "$(bashp 'git push origin :old')" '阻塞'
 check release deny "$(bashp 'npm publish')" '阻塞'
 check gh_release deny "$(bashp 'gh release create v1')" '阻塞'
 check prod_kubectl deny "$(bashp 'kubectl --context prod-gke delete pod x')" '阻塞'
-check prod_namespace deny "$(bashp 'kubectl -n production apply -f x.yaml')" '阻塞'
+# 判斷依據是 context 名稱（ops-write-guard 不看 namespace），所以 current-context 必須是正式環境名稱。
+check prod_context deny "$(bashp 'kubectl -n production apply -f x.yaml')" '阻塞'
 check prod_kubectl_gate deny "$(bashp 'kubectl --context prod-x delete pod a')" '阻塞'
 out=$(printf '%s' "$(bashp 'kubectl --context prod-x delete pod a')" | python3 "$HOOK" 2>/dev/null)
 case "$out" in *'阻塞：阻塞'*) bad "prod_kubectl_double_prefix $out" ;; esac
