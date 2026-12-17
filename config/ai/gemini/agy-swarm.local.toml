@@ -1,0 +1,131 @@
+# Shoal agy /swarm 模型控管設定（本機覆寫）
+# 預設位置：${XDG_CONFIG_HOME:-~/.config}/shoal/agy-swarm.local.toml
+# 增減模型或調整 tier / role 後即時生效，無需重新安裝 hook。
+
+# enforce（違規擋下）| advise（僅記錄不擋）| off（停用）
+mode = "enforce"
+
+# 未傳 model 參數（繼承 coordinator 模型）時的行為：
+# "allow"（放行繼承；security worker 仍強制檢查）| "deny" | "<model-id 或 tier>"
+unspecified_model = "allow"
+
+# PostToolUse 攔截 swarm(action="models") 時，將輸出替換為這份白名單與 tier 對照
+override_models_output = true
+
+# 模型白名單（Gemini 四代系列，依 agy models 實際 ID 與顯示名稱配置）
+[models."gemini-4-hydrogen-low"]
+display = "Gemini 4 Hydrogen (Low)"
+aliases = ["hydrogen-low"]
+capability = 1
+cost = 1
+
+[models."gemini-4-hydrogen-medium"]
+display = "Gemini 4 Hydrogen (Medium)"
+aliases = ["hydrogen-medium"]
+capability = 2
+cost = 1
+
+[models."gemini-4-hydrogen-high"]
+display = "Gemini 4 Hydrogen (High)"
+aliases = ["hydrogen", "hydrogen-high"]
+capability = 3
+cost = 1
+
+[models."gemini-4-hydrogen-xhigh"]
+display = "Gemini 4 Hydrogen (XHigh)"
+aliases = ["hydrogen-xhigh"]
+capability = 3
+cost = 2
+
+[models."gemini-4-carbon-low"]
+display = "Gemini 4 Carbon (Low)"
+aliases = ["carbon-low"]
+capability = 3
+cost = 2
+
+[models."gemini-4-carbon-medium"]
+display = "Gemini 4 Carbon (Medium)"
+aliases = ["carbon", "carbon-medium"]
+capability = 3
+cost = 2
+
+[models."gemini-4-carbon-high"]
+display = "Gemini 4 Carbon (High)"
+aliases = ["carbon-high"]
+capability = 4
+cost = 3
+
+[models."gemini-4-neon-low"]
+display = "Gemini 4 Neon (Low)"
+aliases = ["neon-low"]
+capability = 4
+cost = 3
+
+[models."gemini-4-neon-medium"]
+display = "Gemini 4 Neon (Medium)"
+aliases = ["neon-medium"]
+capability = 4
+cost = 3
+
+[models."gemini-4-neon-high"]
+display = "Gemini 4 Neon (High)"
+aliases = ["neon", "neon-high"]
+capability = 5
+cost = 4
+
+[models."gemini-4-neon-xhigh"]
+display = "Gemini 4 Neon (XHigh)"
+aliases = ["neon-xhigh"]
+capability = 5
+cost = 5
+
+# Tier 選模規則（沿用 shoal core/tiers.toml）：
+# fast     -> gemini-4-hydrogen-medium
+# standard -> gemini-4-hydrogen-high
+# strong   -> gemini-4-carbon-high
+# frontier -> gemini-4-neon-high
+[tiers.fast]
+min_capability = 2
+pick = "cheapest"
+
+[tiers.standard]
+min_capability = 3
+pick = "cheapest"
+
+[tiers.strong]
+min_capability = 4
+pick = "cheapest"
+
+[tiers.frontier]
+pick = "most_capable"
+
+# Worker 角色對應（沿用 shoal core/roles.toml；支援 <role>-<k> 後綴自動匹配）
+# 若要強制鎖定某角色不可改用其他模型，在該段落加上 pin = true。
+[roles.scout]
+tier = "fast"
+
+[roles.watcher]
+tier = "fast"
+
+[roles.applier]
+tier = "fast"
+
+[roles.executor]
+tier = "standard"
+
+[roles.verifier]
+tier = "strong"
+
+[roles.researcher]
+tier = "strong"
+
+[roles.plan-critic]
+tier = "frontier"
+
+[roles.security-reviewer]
+tier = "strong"
+security = true
+
+[roles.security-executor]
+tier = "strong"
+security = true

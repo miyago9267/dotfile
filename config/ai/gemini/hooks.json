@@ -50,6 +50,18 @@
         "command": "f=\"${XDG_DATA_HOME:-$HOME/.local/share}/shoal/guard/shoal_guard.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\" --host agy --event Stop",
         "timeout": 10
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "swarm",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${XDG_DATA_HOME:-$HOME/.local/share}/shoal/guard/shoal_guard.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\" --host agy --event PostToolUse",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "secret-guard": {

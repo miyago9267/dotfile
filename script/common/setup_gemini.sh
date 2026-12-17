@@ -19,6 +19,9 @@ AGY_SETTINGS_SRC="$GEMINI_SRC/antigravity-cli/settings.json"
 AGY_SETTINGS_DST="$GEMINI_DST/antigravity-cli/settings.json"
 GEMINI_HOOKS_SRC="$GEMINI_SRC/hooks.json"
 GEMINI_HOOKS_DST="$GEMINI_DST/config/hooks.json"
+SHOAL_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/shoal"
+AGY_SWARM_CONFIG_SRC="$GEMINI_SRC/agy-swarm.local.toml"
+AGY_SWARM_CONFIG_DST="$SHOAL_CONFIG_DIR/agy-swarm.local.toml"
 # agy (Antigravity CLI) 的 global customization root 是 ~/.gemini/config/，skills 不讀 ~/.gemini/skills
 AGY_SKILL_DST="$GEMINI_DST/config/skills"
 AGY_AGENT_DST="$GEMINI_DST/config/agents"
@@ -106,7 +109,7 @@ compose_active_rules() {
 
 printf "${Y}=== Gemini CLI 設定 Symlink ===${N}\n"
 
-mkdir -p "$GEMINI_DST" "$GEMINI_DST/skills" "$AGY_SKILL_DST" "$AGY_AGENT_DST" "$(dirname "$AGY_SETTINGS_DST")" "$(dirname "$GEMINI_HOOKS_DST")"
+mkdir -p "$GEMINI_DST" "$GEMINI_DST/skills" "$AGY_SKILL_DST" "$AGY_AGENT_DST" "$(dirname "$AGY_SETTINGS_DST")" "$(dirname "$GEMINI_HOOKS_DST")" "$SHOAL_CONFIG_DIR"
 
 compose_active_rules
 link_item "$ACTIVE_RULES_SRC" "$GEMINI_DST/GEMINI.md" "GEMINI.md"
@@ -114,6 +117,7 @@ link_item "$SHARED_RULES_SRC" "$GEMINI_DST/AGENTS.shared.md" "shared agent contr
 link_item "$GEMINI_POLICIES_SRC" "$GEMINI_DST/policies" "policies"
 link_item "$AGY_SETTINGS_SRC" "$AGY_SETTINGS_DST" "antigravity CLI settings"
 link_item "$GEMINI_HOOKS_SRC" "$GEMINI_HOOKS_DST" "hooks.json"
+link_item "$AGY_SWARM_CONFIG_SRC" "$AGY_SWARM_CONFIG_DST" "agy-swarm.local.toml (shoal)"
 
 printf "\n${Y}--- Shared Core Skills ---${N}\n"
 for name in "${SHARED_CORE_SKILLS[@]}"; do
