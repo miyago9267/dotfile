@@ -21,6 +21,10 @@ AGY_STATUSLINE_SRC="$GEMINI_SRC/antigravity-cli/statusline.sh"
 AGY_STATUSLINE_DST="$GEMINI_DST/antigravity-cli/statusline.sh"
 AGY_CORALLINE_CONF_SRC="$GEMINI_SRC/antigravity-cli/coralline.conf"
 AGY_CORALLINE_CONF_DST="$GEMINI_DST/antigravity-cli/coralline.conf"
+AGY_KEYBINDINGS_SRC="$GEMINI_SRC/antigravity-cli/keybindings.json"
+AGY_KEYBINDINGS_DST="$GEMINI_DST/antigravity-cli/keybindings.json"
+AGY_MCP_TMPL_SRC="$GEMINI_SRC/antigravity-cli/mcp_config.json.tmpl"
+AGY_MCP_DST="$GEMINI_DST/config/mcp_config.json"
 GEMINI_HOOKS_SRC="$GEMINI_SRC/hooks.json"
 GEMINI_HOOKS_DST="$GEMINI_DST/config/hooks.json"
 SHOAL_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/shoal"
@@ -62,6 +66,32 @@ link_item() {
 
   ln -s "$src" "$dst"
   printf "${G}  [LINK] %s${N}\n" "$label"
+}
+
+render_agy_mcp_config() {
+  if [ "$(uname)" != "Darwin" ]; then
+    printf "${Y}  [SKIP] antigravity CLI mcp_config.json -- MCP 只給 macOS（路徑指向 macOS 上的 dotfile 工具）${N}\n"
+    return
+  fi
+
+  mkdir -p "$(dirname "$AGY_MCP_DST")"
+  local tmp_file="$AGY_MCP_DST.tmp.$$"
+  sed "s|__HOME__|$HOME|g" "$AGY_MCP_TMPL_SRC" > "$tmp_file"
+
+  if [ -f "$AGY_MCP_DST" ] && cmp -s "$tmp_file" "$AGY_MCP_DST"; then
+    rm -f "$tmp_file"
+    printf "${G}  [OK]   antigravity CLI mcp_config.json${N}\n"
+    return
+  fi
+
+  if [ -e "$AGY_MCP_DST" ]; then
+    local backup="${AGY_MCP_DST}.bak.$(date +%Y%m%d_%H%M%S)"
+    printf "${Y}  [BAK]  antigravity CLI mcp_config.json -> %s${N}\n" "$backup"
+    mv "$AGY_MCP_DST" "$backup"
+  fi
+
+  mv "$tmp_file" "$AGY_MCP_DST"
+  printf "${G}  [RENDER] antigravity CLI mcp_config.json${N}\n"
 }
 
 SHARED_CORE_SKILLS=(
@@ -122,6 +152,8 @@ link_item "$GEMINI_POLICIES_SRC" "$GEMINI_DST/policies" "policies"
 link_item "$AGY_SETTINGS_SRC" "$AGY_SETTINGS_DST" "antigravity CLI settings"
 link_item "$AGY_STATUSLINE_SRC" "$AGY_STATUSLINE_DST" "antigravity CLI statusline.sh"
 link_item "$AGY_CORALLINE_CONF_SRC" "$AGY_CORALLINE_CONF_DST" "antigravity CLI coralline.conf"
+link_item "$AGY_KEYBINDINGS_SRC" "$AGY_KEYBINDINGS_DST" "antigravity CLI keybindings.json"
+render_agy_mcp_config
 link_item "$GEMINI_HOOKS_SRC" "$GEMINI_HOOKS_DST" "hooks.json"
 link_item "$AGY_SWARM_CONFIG_SRC" "$AGY_SWARM_CONFIG_DST" "agy-swarm.local.toml (shoal)"
 
