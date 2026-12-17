@@ -61,6 +61,13 @@
       "read_file(/home/miyago/.config/sops/age)"
     ]
   },
+  "statusLine": {
+    "type": "command",
+    "command": "~/.gemini/antigravity-cli/statusline.sh",
+    "padding": 0,
+    "enabled": true,
+    "stack_with_default": false
+  },
   "toolPermission": "always-proceed",
   "trustedWorkspaces": [
     "/Users/miyago/dotfile",
