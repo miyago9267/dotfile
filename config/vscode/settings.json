@@ -62,7 +62,8 @@
         "220.133.37.219": "linux",
         "192.168.50.204": "linux",
         "HDServer": "linux",
-        "home.aluo.work": "linux"
+        "home.aluo.work": "linux",
+        "miyago-home": "linux"
     },
     "github.copilot.enable": {
         "*": true,
