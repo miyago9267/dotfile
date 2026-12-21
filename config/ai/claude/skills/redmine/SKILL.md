@@ -1,6 +1,6 @@
 ---
 name: redmine
-description: "Redmine 開單、補單，並與 GitLab issue、MR、release 互貼連結；觸發詞：開單、補單、工單、填工時、發 tag、release 掛哪張單。issue 到 MR 的開發流程走 issue-ops。"
+description: "Redmine 開單、補單，並與 GitLab issue、MR、release 互貼連結；觸發詞：開單、補單、工單、填工時、開始實作、改待驗收、發 tag、release 掛哪張單。issue 到 MR 的開發流程走 issue-ops。"
 alwaysApply: false
 when_to_use: "要在 Redmine 開單或補單、把工單與 GitLab issue/MR 互連，或發 tag release 前後要同步兩邊連結時。"
 tags: [redmine, ticket, gitlab, release, tag, 工單]
@@ -16,6 +16,7 @@ runtime-scope: claude-native
 ## 觸發條件
 
 - Miyago 說開單、補單、工單、填工時，或給了一個 Redmine 單號要更新
+- 開始實作、回報進度，或 code review 通過要把單交給 PM 驗收
 - 做完一段要留紀錄的操作（infra 變更、hotfix、上線），他要求留工單
 - 準備發 tag / release，要決定掛哪張單、release 說明寫什麼
 
@@ -39,7 +40,7 @@ runtime-scope: claude-native
 | 情境 | 從哪一步開始 | 需要 |
 |------|-------------|------|
 | 開單、補單 | Step 1 | 無 |
-| 已有單，要結單、加 note、填工時 | Step 2 | 單號（先放進 `TICKETS`） |
+| 已有單，要改狀態、回報進度、加 note、填工時 | Step 2 | 單號（先放進 `TICKETS`） |
 | 已有單，只要補兩邊連結 | Step 3 | 單號 + `MR_URLS` 或 `ISSUE_URLS`（先放進 `TICKETS`） |
 | 要發新的 tag / release | Step 4 | 目標 repo |
 | tag 已存在，只缺 release 與連結 | Step 4 | 目標 repo + `TAG` |
@@ -53,6 +54,7 @@ runtime-scope: claude-native
 3. 分組：一個 MR 一張單；處理同一個 GitLab issue 的多個 MR 併成一張。Miyago 指定分法就照他的。
 4. 每個 MR 先查有沒有現成的單（`reference.md` 的「找工單與 issue」）：用 MR 連結查 `Gitlab` 欄位，再用關鍵字查主旨（同事手動開的單常常沒填欄位）。查到的直接記進 `TICKETS`。
 5. 還沒有單的各組一份草稿放進 `DRAFTS`，欄位與預設值照 `reference.md` 的「預設值」，專案照「專案對應」。MR 還沒 merged 用「事前開單」那一欄。
+6. 指派：給要實作的開發人員（Miyago 自己做就是他）；還沒決定誰做就給 PM。PM 照 `reference.md` 的「找 PM」判斷，不確定就問 Miyago。
 
 判定：
 - `DRAFTS` 有草稿 -> 帶 `DRAFTS`、`TICKETS` 進 Step 2
@@ -69,6 +71,12 @@ runtime-scope: claude-native
 既有單：先 `rdm GET` 看現值，再 `rdm PUT` 只送要改的欄位。
 有給實際時數才 `rdm POST /time_entries.json`；沒給就只填預估工時。
 
+狀態流轉（Miyago 負責的單）：
+1. 開始實作：狀態改 `實作中`，之後依進度更新完成度；進度與相關決策寫成 note。
+2. 開發完成：照 Step 3 把 MR 掛上兩邊。
+3. code review 完成、確認沒問題：狀態改 `待驗收`，指派給 PM（找法同 Step 1 第 6 點，不確定就問）。驗收與結單由 PM 處理，不自己改 `已完成`。
+4. 沒有 MR、不經 code review 的維運紀錄（設定、開權限、架機器）：做完直接 `已完成`、完成度 100。
+
 判定：
 - `http=201`（新單）或 `http=204`（更新）-> 回報 `https://redmine.dunqian.tw/issues/{id}`。`TICKETS` 裡有 GitLab 連結就進 Step 3，沒有就結束
 - `http=201` 但回應的狀態和送出的不同 -> 單已建立，workflow 不允許直接設成那個狀態；回報實際狀態後照上一條繼續
@@ -81,11 +89,12 @@ runtime-scope: claude-native
 對 `TICKETS` 的每一列各做一次。
 
 Redmine 端（`rdm PUT`）：
-- `Gitlab` 欄位填該列最主要的 MR 連結，沒有 MR 就填 issue 連結。欄位已有別的值就不覆寫
-- 加一則 note 列出該列全部的 GitLab issue 與 MR 連結；工單內文、欄位或既有 note 已出現過的不重貼
+- `Gitlab` 欄位只放一個連結，優先序：完成這張單的程式碼 MR > 其他程式碼 MR > issue。文件、知識庫更新這類 MR 不放欄位。欄位已有別的值就不覆寫
+- 其餘的 MR（含文件、知識庫）與 issue 寫成一則 note；工單內文、欄位或既有 note 已出現過的不重貼
 
 GitLab 端（該列的每個 issue、每個 MR）：
-- description 最後加一行 `Redmine: https://redmine.dunqian.tw/issues/{單號}`；已有就跳過
+- description 開頭放 Redmine 連結 `Redmine: https://redmine.dunqian.tw/issues/{單號}`，多張單各一行；已有就跳過
+- 有相關的 Archery 連結也一併附上，放在 Redmine 連結的下一行
 - Miyago 自己開、還沒有人討論的，直接改 description；別人開的或已有討論的，改用留言
 
 驗證：`rdm GET "/issues/{單號}.json?include=journals"` 讀得到每個 GitLab 連結；`glab mr view --comments` / `glab issue view --comments` 讀得到 Redmine 連結。
@@ -132,7 +141,7 @@ GitLab 端（該列的每個 issue、每個 MR）：
 
 對 `TICKETS` 的每一張 `rdm PUT`：
 - note 寫 `RELEASE_URL` 與 `TAG`；已貼過的不重貼
-- Miyago 自己的單（作者或被指派人是他）且還沒結 -> 狀態改 `已完成`、完成度 100
+- Miyago 自己的單（作者或被指派人是他）還沒到 `待驗收` -> 照 Step 2 狀態流轉第 3 點改 `待驗收` 並指派 PM；已在 `待驗收` 或之後的狀態就不動
 - 別人的單只加 note，不動狀態
 
 驗證：每張單的 journals 讀得到 `RELEASE_URL`；`glab release view "$TAG"` 讀得到每張單的連結。

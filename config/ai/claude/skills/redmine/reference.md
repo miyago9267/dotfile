@@ -49,17 +49,30 @@
 
 | 欄位 | 補單（事情已做完） | 事前開單 |
 |------|------------------|---------|
-| `assigned_to_id` | 98 | 98 |
+| `assigned_to_id` | 有 MR 且 review 過：PM；維運紀錄：98 | 實作的人（Miyago 是 98）；還沒決定就 PM |
 | `priority_id` | 2 | 2 |
-| `status_id` | 13 已完成 | 1 新建立；馬上要做就 2 實作中 |
-| `done_ratio` | 100 | 0 |
+| `status_id` | 有 MR 且 review 過：3 待驗收；維運紀錄：13 已完成 | 1 新建立；馬上要做就 2 實作中 |
+| `done_ratio` | 100 | 0，實作中依進度更新 |
 | `start_date` / `due_date` | 實際開始與完成的日期 | 預計日期，沒有就只填 `start_date` 今天 |
 | `estimated_hours` | 有給就填 | 有給就填 |
 
 主旨用中文敘述，不帶 `fix:` 這類前綴，例：`PMS會員中心-合作夥伴申請服務網址上限16碼`、`工程需求-限制訂單模糊搜尋預設日期範圍`。
 內文寫原因與改動，改動用 Markdown 編號清單（`1.`）。
 
-事前開的單做完後回 Step 2 更新：`status_id` 13、`done_ratio` 100、`due_date` 填完成日，note 寫結果。
+事前開的單照 SKILL.md Step 2 的狀態流轉更新：開工改 2 實作中；code review 過改 3 待驗收、`done_ratio` 100、`due_date` 填完成日、指派 PM，note 寫結果。不經 code review 的維運紀錄才直接改 13 已完成。
+
+## 找 PM
+
+PM 在 Redmine 的角色是 `專案人員`，名字通常帶 `(PM)`。依序判斷：
+1. 既有單的作者是 `專案人員` -> 就是他
+2. Miyago 有說是誰 -> 照他說的
+3. 其他情況列出候選問 Miyago，不自己挑
+
+```bash
+# 該專案的 PM 候選（project_id 換成目標專案）
+rdm GET "/projects/3/memberships.json?limit=100" \
+  | jq -r '.memberships[] | select(.user and any(.roles[]; .name == "專案人員")) | "\(.user.id)\t\(.user.name)"'
+```
 
 ## 找工單與 issue
 
@@ -92,8 +105,8 @@ glab api "projects/:fullpath/merge_requests/$IID/closes_issues" | jq -r '.[] | "
 ```bash
 # 開單。先存回應再取值，422 時 errors 才看得到
 resp=$(jq -n --arg subject "$SUBJECT" --arg desc "$DESC" --arg url "$PRIMARY_URL" \
-        --arg start "$START" --arg due "$DUE" \
-  '{issue: {project_id: 3, tracker_id: 1, status_id: 13, priority_id: 2, assigned_to_id: 98,
+        --arg start "$START" --arg due "$DUE" --argjson pm "$PM_ID" \
+  '{issue: {project_id: 3, tracker_id: 1, status_id: 3, priority_id: 2, assigned_to_id: $pm,
             subject: $subject, description: $desc, start_date: $start, due_date: $due,
             done_ratio: 100, custom_fields: [{id: 5, value: $url}]}}' \
   | rdm POST /issues.json)
@@ -105,9 +118,14 @@ rdm GET "/issues/$TICKET.json?include=journals" \
                   gitlab: ([.custom_fields[]? | select(.id == 5) | .value] | first),
                   notes: [.journals[]?.notes | select(. != "")]}'
 
-# 加 note、補 Gitlab 欄位、結單；只放要改的欄位。成功是 http=204、沒有 body
-jq -n --arg note "$JOURNAL_NOTE" --arg url "$PRIMARY_URL" \
-  '{issue: {notes: $note, custom_fields: [{id: 5, value: $url}], status_id: 13, done_ratio: 100}}' \
+# 開工：改實作中並留進度；之後只更新 done_ratio 與 note
+jq -n --arg note "$PROGRESS_NOTE" --argjson ratio "$RATIO" \
+  '{issue: {status_id: 2, done_ratio: $ratio, notes: $note}}' \
+  | rdm PUT "/issues/$TICKET.json"
+
+# review 過：加 note、補 Gitlab 欄位、改待驗收並指派 PM；只放要改的欄位。成功是 http=204、沒有 body
+jq -n --arg note "$JOURNAL_NOTE" --arg url "$PRIMARY_URL" --argjson pm "$PM_ID" \
+  '{issue: {notes: $note, custom_fields: [{id: 5, value: $url}], status_id: 3, done_ratio: 100, assigned_to_id: $pm}}' \
   | rdm PUT "/issues/$TICKET.json"
 
 # 填工時（有給實際時數才做）
@@ -128,12 +146,13 @@ Release: https://git.dunqian.tw/itrd/pms-user/-/releases/31999 (tag 31999)
 
 ```bash
 LINE="Redmine: https://redmine.dunqian.tw/issues/$TICKET"
+[[ -n $ARCHERY_URL ]] && LINE+=$'\n'"Archery: $ARCHERY_URL"   # 有相關 Archery 單才加，放 Redmine 下一行
 HAS_LINK="redmine\.dunqian\.tw/issues/$TICKET([^0-9]|\$)"
 
 # 先看作者與討論數，決定改 description 還是留言
 glab api "projects/:fullpath/merge_requests/$IID" | jq '{author: .author.username, comments: .user_notes_count}'
 
-# 自己開、沒有討論：把 LINE 加到 description 最後。kind 是 merge_requests 或 issues
+# 自己開、沒有討論：把 LINE 放到 description 開頭。kind 是 merge_requests 或 issues
 # 讀不到 description 就不更新，避免把原文洗掉；已有連結就跳過
 link_description() {
   local kind=$1 iid=$2 cmd=mr obj desc
@@ -142,7 +161,7 @@ link_description() {
   jq -e 'has("description")' <<< "$obj" > /dev/null || { echo "讀不到 ${kind}/${iid}，不更新" >&2; return 1; }
   desc=$(jq -r '.description // ""' <<< "$obj")
   grep -qE "$HAS_LINK" <<< "$desc" && return 0
-  glab "$cmd" update "$iid" --description "$desc"$'\n\n'"$LINE"
+  glab "$cmd" update "$iid" --description "$LINE"$'\n\n'"$desc"
 }
 link_description merge_requests "$IID"
 
