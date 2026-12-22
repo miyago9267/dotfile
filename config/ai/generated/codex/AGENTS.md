@@ -288,6 +288,9 @@ implementation 用 `executor`；只有高信心的架構、跨系統權衡、衝
 回報 deep boundary 時才用 `sol-executor`（沿用舊名，是能力最強的實作 role）。
 `applier` 遇到 unexpected result、error、retry 或 target change 時，改派 `executor` 一次。
 
+Subagent 數量不設上限：工作能拆成彼此獨立、檔案不重疊的部分時，有幾份就同時派幾個，
+main 負責整合；拆不開的工作交給一個 role 做完。
+
 Native roles 從 `<CODEX_HOME>/agents/` 載入；role 不可用時留在 parent 做可安全
 處理的部分並回報限制。保留 installed role 的 model bindings 與 approval、
 security、release gates；自動升級只切換 typed role，不切換 root model。
