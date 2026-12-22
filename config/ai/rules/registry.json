@@ -526,7 +526,7 @@
   {
    "id": "CL-010",
    "file": "config/ai/claude/AGENTS.md",
-   "text_sha": "a84b795b9a46",
+   "text_sha": "0771b1ce5f78",
    "layer": "block",
    "enforcer": "config/ai/claude/hooks/agent-dispatch-guard.py",
    "test": "config/ai/claude/hooks/tests/test_agent_dispatch_guard.sh",
@@ -720,6 +720,15 @@
    "enforcer": null,
    "test": null,
    "origin": "memory 該寫沒寫或寫錯位置"
+  },
+  {
+   "id": "CL-032",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "bc28071a922f",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "小改派工成本過高（2026-12-22）；界線由 shoal guard 的 SHOAL_GUARD_R1=small 強制"
   },
   {
    "id": "MM-001",

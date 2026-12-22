@@ -34,16 +34,15 @@
 
 - shoal 由 Claude plugin `shoal@shoal` 提供（hook 每日從本機 `shoal` 的 committed HEAD 同步），
   包含 role、`shoal-orchestration` skill、dispatch guard 與 SessionStart 注入的
-  bootstrap；本檔不放 bootstrap，也不再有全域安裝的 role 檔。Role 以
-  `shoal:<role>` 派工（例如 `shoal:executor`）。large、architectural、risky 或
-  cross-surface task 決定 delegation、review 或 approval 前先載入 skill；與 shared
-  contract 衝突時以 shared contract 為準。
+  bootstrap。Role 以 `shoal:<role>` 派工（例如 `shoal:executor`）。large、architectural、
+  risky 或 cross-surface task 決定 delegation、review 或 approval 前先載入 skill。
 - Named roles（`scout`、`applier`、`executor`、`plan-critic`、`verifier`、
   `security-reviewer`、`security-executor`、`watcher`、`researcher`）忽略本段，
   只做被指派的工作，派工只依 role 檔的矩陣。
 - Main session 保留 framing、Plan、approval、integration 與最終判斷。每次派
   agent 前寫清楚 `scope | stop condition | output cap`；named role 不指定
   `model`。
+- 小改由 main 用 `Edit` 直接做並跑檢查：每回合一個已進 git 的檔案、20 行內；被擋就派 role。
 - Risk trigger（security/credential、production、external mutation、不可逆操作、
   data migration、Miyago 明確要求獨立 review）：實作前用 `plan-critic` 審 Plan
   並取得 Miyago 核准，完成後用 fresh `verifier` 驗一次。其餘由 main 自己跑一次
