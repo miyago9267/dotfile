@@ -14,6 +14,7 @@ ACTIVE_RULES_DIR="$DOTFILE_DIR/config/ai/generated/gemini"
 ACTIVE_RULES_SRC="$ACTIVE_RULES_DIR/GEMINI.md"
 SHARED_SKILL_SRC="$DOTFILE_DIR/config/ai/shared/skills"
 GEMINI_SKILL_SRC="$DOTFILE_DIR/config/ai/gemini/skills"
+CLAUDE_SKILL_SRC="$DOTFILE_DIR/config/ai/claude/skills"
 GEMINI_POLICIES_SRC="$DOTFILE_DIR/config/ai/gemini/policies"
 AGY_SETTINGS_SRC="$GEMINI_SRC/antigravity-cli/settings.json"
 AGY_SETTINGS_DST="$GEMINI_DST/antigravity-cli/settings.json"
@@ -172,6 +173,21 @@ if [ -d "$GEMINI_SKILL_SRC" ]; then
     if [ -f "$skill_dir/SKILL.md" ] && should_install_gemini_skill "$name"; then
       link_item "$skill_dir" "$GEMINI_DST/skills/$name" "skills/$name"
       link_item "${skill_dir%/}" "$AGY_SKILL_DST/$name" "config/skills/$name (agy)"
+    fi
+  done
+fi
+
+if [ -d "$CLAUDE_SKILL_SRC" ]; then
+  printf "\n${Y}--- Claude Skills (agy) ---${N}\n"
+  for skill_dir in "$CLAUDE_SKILL_SRC"/*/; do
+    name=$(basename "$skill_dir")
+    dst="$AGY_SKILL_DST/$name"
+    if [ -f "$skill_dir/SKILL.md" ]; then
+      if { [ -e "$dst" ] || [ -L "$dst" ]; } && [ "$(readlink "$dst")" != "$CLAUDE_SKILL_SRC/$name" ]; then
+        printf "  [KEEP] config/skills/%s (agy 專用版本，略過)\n" "$name"
+        continue
+      fi
+      link_item "$CLAUDE_SKILL_SRC/$name" "$dst" "config/skills/$name (agy, from claude)"
     fi
   done
 fi
