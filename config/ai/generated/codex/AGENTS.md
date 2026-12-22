@@ -298,7 +298,7 @@ security、release gates；自動升級只切換 typed role，不切換 root mod
 <!-- runtime-adapter:end -->
 
 <!-- shoal-codex:begin -->
-<!-- shoal-codex v3.13.7-beta -->
+<!-- shoal-codex v3.13.8-beta -->
 <!-- markdownlint-disable-next-line MD041 -->
 ### Shoal always-on bootstrap
 
