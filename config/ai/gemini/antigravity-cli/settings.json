@@ -64,9 +64,7 @@
   "statusLine": {
     "type": "command",
     "command": "~/.gemini/antigravity-cli/statusline.sh",
-    "padding": 0,
-    "enabled": true,
-    "stack_with_default": false
+    "enabled": true
   },
   "toolPermission": "always-proceed",
   "trustedWorkspaces": [
@@ -77,6 +75,8 @@
     "/Users/miyago/Project/Active/ITRD/pms-app/pms",
     "/home/miyago/dotfile",
     "/home/miyago/Project/AI/agent-workspace",
-    "/home/miyago/Project/Note/itrd-knowledge-base"
+    "/home/miyago/Project/Note/itrd-knowledge-base",
+    "/Users/miyago",
+    "/Users/miyago/Downloads"
   ]
 }
