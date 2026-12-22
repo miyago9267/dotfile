@@ -28,5 +28,7 @@
 
 ## Work boundary
 
-- Pi 沒有 Codex/Shoal 的 typed role、Claude hooks 或 MCP 的一對一語義；沒有載入的
+- 有載入 `shoal-routing` extension 時，bounded task 用 `shoal_dispatch` 派給獨立的 child
+  session，main session 負責整合與最終判斷；role 與模型對照見 `config/ai/pi/SHOAL_ROUTING.md`。
+- Pi 沒有 Shoal 的 dispatch guard、Claude hooks 或 MCP 的一對一語義；沒有載入的
   capability 不得宣稱已啟用。

@@ -18,8 +18,9 @@
 
 - Codex 是主要的 software-engineering runtime，負責 implementation、debugging、
   refactoring、tests 與 local verification。
-- 優先直接做小而明確的改動。只有 large、cross-module 或會改變 architecture
-  的工作才使用 planning/spec tracking。
+- 小而明確的改動不寫 plan，直接派 `applier`；main 只自己改 Markdown／純文字檔，或 prompt
+  帶 `#direct` 時才直接改檔。只有 large、cross-module 或會改變 architecture 的工作才使用
+  planning/spec tracking。
 - 使用 Codex-native tools、skills、profiles 與 hooks。不要載入 Claude 的
   runtime workflows 或 skill directories。
 - 互動式 shell input 使用 Codex-native `ask-tty` skill。shared skill list 裡
@@ -59,12 +60,11 @@
 
 ## Shoal
 
-Shoal orchestration 是 active 的。第一次 action 前自動分流：單一 command、
-普通工具與不確定工作留在 Luna parent 或 `applier`；一般設計、工具選擇、
-QA 與 bounded implementation 用 Sol `sol-executor`；只有高信心的架構、跨系統
-權衡、衝突證據，或 Sol 回報 deep boundary 時才用 strong `executor`。cheap path
-遇到 unexpected result、error、retry 或 target change 時先升級一次到
-`sol-executor`。
+Shoal orchestration 是 active 的，main session 負責討論、規劃、整合與判斷。第一次
+action 前自動分流：小而明確的改動用 `applier`；一般設計、工具選擇與 bounded
+implementation 用 `executor`；只有高信心的架構、跨系統權衡、衝突證據，或 `executor`
+回報 deep boundary 時才用 `sol-executor`（沿用舊名，是能力最強的實作 role）。
+`applier` 遇到 unexpected result、error、retry 或 target change 時，改派 `executor` 一次。
 
 Native roles 從 `<CODEX_HOME>/agents/` 載入；role 不可用時留在 parent 做可安全
 處理的部分並回報限制。保留 installed role 的 model bindings 與 approval、

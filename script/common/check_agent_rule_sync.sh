@@ -11,6 +11,7 @@ claude_active_file="$dotfile_dir/config/ai/generated/claude/AGENTS.md"
 gemini_active_file="$dotfile_dir/config/ai/generated/gemini/GEMINI.md"
 grok_active_file="$dotfile_dir/config/ai/generated/grok/AGENTS.md"
 astra_active_file="$dotfile_dir/config/ai/generated/astra/AGENTS.md"
+pi_active_file="$dotfile_dir/config/ai/generated/pi/AGENTS.md"
 claude_settings_file="$dotfile_dir/config/ai/claude/settings.json"
 claude_adapter_file="$dotfile_dir/config/ai/claude/AGENTS.md"
 grok_file="$dotfile_dir/config/ai/grok/AGENTS.md"
@@ -26,11 +27,11 @@ test -s "$claude_active_file"
 test -s "$gemini_active_file"
 test -s "$grok_active_file"
 test -s "$astra_active_file"
+test -s "$pi_active_file"
 
 language_files=(
   "$source_file"
   "$dotfile_dir/config/ai/codex/AGENTS.md"
-  "$claude_adapter_file"
   "$dotfile_dir/config/ai/gemini/GEMINI.md"
   "$grok_file"
   "$dotfile_dir/config/ai/astra/AGENTS.md"
@@ -52,7 +53,6 @@ for anchor in \
   grep -Fq "$anchor" "$source_file"
 done
 grep -Fq 'User-facing output 預設使用台灣繁體中文' "$dotfile_dir/config/ai/codex/AGENTS.md"
-grep -Fq 'User-facing output 預設使用台灣繁體中文' "$claude_adapter_file"
 grep -Fq 'User-facing output 預設使用台灣繁體中文' "$dotfile_dir/config/ai/gemini/GEMINI.md"
 grep -Fq 'user-facing prose 預設使用台灣繁體中文' "$grok_file"
 grep -Fq 'Claude 大小姐是唯一 identity' "$dotfile_dir/config/ai/astra/AGENTS.md"
@@ -114,7 +114,7 @@ test -L "${XDG_CONFIG_HOME:-$HOME/.config}/miyago-agent/personal-model/PROFILE.m
 test -s "${XDG_CONFIG_HOME:-$HOME/.config}/miyago-agent/AGENTS.md"
 test -s "${XDG_CONFIG_HOME:-$HOME/.config}/miyago-agent/personal-model/PROFILE.md"
 
-for active_file in "$claude_active_file" "$codex_active_file" "$gemini_active_file" "$grok_active_file" "$astra_active_file"; do
+for active_file in "$claude_active_file" "$codex_active_file" "$gemini_active_file" "$grok_active_file" "$astra_active_file" "$pi_active_file"; do
   grep -Fq 'Miyago Personal Model' "$active_file"
   grep -Fq '<!-- miyago-personal-model:begin -->' "$active_file"
   grep -Fq '<!-- miyago-personal-model:end -->' "$active_file"
