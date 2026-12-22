@@ -1255,7 +1255,7 @@
   {
    "id": "PF-035",
    "file": "config/ai/personal-model/PROFILE.md",
-   "text_sha": "9a5121fdadbc",
+   "text_sha": "39de2592cf80",
    "layer": "judgment",
    "enforcer": "config/ai/claude/hooks/push-receipt-guard.py",
    "test": "config/ai/claude/hooks/tests/test_push_receipt_guard.sh",

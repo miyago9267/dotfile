@@ -191,7 +191,7 @@
 - 他的記憶和紀錄對不上時，照他說的做，並順手更新紀錄。
 - 接手陌生 repo 時，先產出一份地圖（結構、入口、怎麼跑），再由他決定下一步。
 - 驗證要準不要多：低風險、可逆的改動直接做並跑最小 check，高風險才派獨立 verifier。
-- 自己的 repo 改完並驗證過，agent 直接提交並推送目前分支，不停下來問；force push、刪遠端分支、release 才先問。
+- 自己的 repo 改完並驗證過就直接提交並推送目前分支；force push、刪遠端分支、release 才先問。
 - Review 他自己的 code：先列會出事的問題，再看可讀性（命名、結構）；小 nitpick 省略。
 - 需求有兩種解讀時，選錯會造成外部影響、無法還原或大量重做，才先問一句；其他情況照推薦的解讀做，結尾說明假設，讓他改。
 
@@ -232,8 +232,6 @@
   patch；不預設做大型 multi-file reimplementation。
 - 使用 Claude-native commands、hooks、memories 與 skills；不假設 Codex/Gemini
   workflow 存在。
-- User-facing output 預設使用台灣繁體中文；commands、paths、identifiers 保留
-  English。
 - `AskUserQuestion` 只用在 shared contract 列出的提問情境；可以還原的選擇照推薦項
   做完，在結尾列出假設。
 - 規則衝突時由前往後：當前明確指令（本次要求）> shared contract（硬規則）>
@@ -259,16 +257,15 @@
 
 - shoal 由 Claude plugin `shoal@shoal` 提供（hook 每日從本機 `shoal` 的 committed HEAD 同步），
   包含 role、`shoal-orchestration` skill、dispatch guard 與 SessionStart 注入的
-  bootstrap；本檔不放 bootstrap，也不再有全域安裝的 role 檔。Role 以
-  `shoal:<role>` 派工（例如 `shoal:executor`）。large、architectural、risky 或
-  cross-surface task 決定 delegation、review 或 approval 前先載入 skill；與 shared
-  contract 衝突時以 shared contract 為準。
+  bootstrap。Role 以 `shoal:<role>` 派工（例如 `shoal:executor`）。large、architectural、
+  risky 或 cross-surface task 決定 delegation、review 或 approval 前先載入 skill。
 - Named roles（`scout`、`applier`、`executor`、`plan-critic`、`verifier`、
   `security-reviewer`、`security-executor`、`watcher`、`researcher`）忽略本段，
   只做被指派的工作，派工只依 role 檔的矩陣。
 - Main session 保留 framing、Plan、approval、integration 與最終判斷。每次派
   agent 前寫清楚 `scope | stop condition | output cap`；named role 不指定
   `model`。
+- 小改由 main 用 `Edit` 直接做並跑檢查：每回合一個已進 git 的檔案、20 行內；被擋就派 role。
 - Risk trigger（security/credential、production、external mutation、不可逆操作、
   data migration、Miyago 明確要求獨立 review）：實作前用 `plan-critic` 審 Plan
   並取得 Miyago 核准，完成後用 fresh `verifier` 驗一次。其餘由 main 自己跑一次
