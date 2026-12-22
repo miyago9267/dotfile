@@ -19,8 +19,8 @@ prompt() { # sid text [cwd]
 }
 has() { printf '%s' "$2" | grep -qF -- "$3"; }
 
-# 1. 首個 prompt：建立 stamp、不注入
-out=$(prompt A "hello"); ok first_no_inject "$([ -z "$out" ] && echo 1)"
+# 1. 首個 prompt：建立 stamp、不注入記憶或 claim（意圖提醒由 test_prompt_intent.sh 負責）
+out=$(prompt A "hello" | ctx); ok first_no_inject "$(has "" "$out" "其他 session 更新了記憶" || has "" "$out" "其他 session 正在進行" || echo 1)"
 ok stamp_created "$([ -f "$S/A.memstamp" ] && echo 1)"
 ok claim_created "$([ -f "$C/A.json" ] && echo 1)"
 

@@ -4,6 +4,8 @@
 # tty-respond 原本回顯的 JSON（原 payload 或 "[input received]" 改寫）不含 Claude 認得的欄位，已省略；
 # 它的副作用（寫 socket / response 檔）與 exit 2（tty: 後面沒有內容）照舊。
 # SHOAL_JEV_MODE 沒設成 active|shadow 時不啟動 python。
+# 意圖提醒（state_intent）：session 第一個 prompt 或命中 HEAVY 時注入短提醒；TRIVIAL 短句、/ 開頭與空 prompt 不提醒；
+#   CLAUDE_CODE_ENTRYPOINT 為 sdk*（claude -p 等非互動執行）時不提醒。
 # 多 session 協作（session_sync）：
 #  1. 記憶同步：~/.cache/agent-sessions/<sid>.memstamp 為基準，find -newer 找其他 session 改過的記憶 .md
 #     （共用 ~/.claude/memories 與本專案 auto-memory）。首個 prompt 只建 stamp、不注入；注入內文 <=1.5KB/檔、合計 <=3KB。
@@ -52,17 +54,23 @@ tty_respond() {
   return 0
 }
 
-# 重任務提示；bash 的 regex 只會比 grep 寬（. 可跨行），命中後再用原本的 grep 確認
-think_first() {
+# 意圖提醒：session 第一個 prompt（以 memstamp 不存在判斷，須在 session_sync 之前執行）或命中 HEAVY 時注入。
+# bash 的 regex 只會比 grep 寬（. 可跨行），命中後再用原本的 grep 確認
+state_intent() {
   [ -z "$prompt" ] && return 0
+  [[ $prompt == /* ]] && return 0
+  [[ ${CLAUDE_CODE_ENTRYPOINT-} == sdk* ]] && return 0
   local HEAVY='implement|refactor|debug|architect|architecture|migrat|rewrite|overhaul|integrat|build (a|the|out)|實作|實現|重構|重寫|除錯|修.{0,3}bug|設計|架構|遷移|整合|改造|重新設計|全面'
   local TRIVIAL='typo|rename|錯字|拼字|改個|改一下|微調|小修|換行|格式|formatting|lint|註解|comment'
+  local first=0 hit=0
+  if [ "$is_json" = 1 ] && [[ $sid =~ ^[A-Za-z0-9_-]+$ ]] && [ ! -e "$HOME/.cache/agent-sessions/$sid.memstamp" ]; then first=1; fi
   shopt -s nocasematch
-  [[ $prompt =~ $HEAVY ]] || return 0
+  [[ $prompt =~ $HEAVY ]] && hit=1
   shopt -u nocasematch
-  printf '%s' "$prompt" | grep -iqE "$HEAVY" || return 0
+  if [ $hit = 1 ]; then printf '%s' "$prompt" | grep -iqE "$HEAVY" || hit=0; fi
+  [ $first = 1 ] || [ $hit = 1 ] || return 0
   if printf '%s' "$prompt" | grep -iqE "$TRIVIAL" && [ "${#prompt}" -lt 80 ]; then return 0; fi
-  jq -n --arg c 'Think-first protocol (heavy task detected): INTERNALLY, without narrating any of this in your reply, restate the task as a verifiable success condition and plan goal -> step -> verify, and raise reasoning depth (ultrathink-level) before acting. Keep the visible output concise -- results, decisions, risks, next step; do not recite the plan or your process. For large multi-file / migration / audit scope, recommend /effort xhigh or ultracode to Miyago before starting -- his call, do not switch silently.' \
+  jq -n --arg c 'Miyago 的提示通常很短，提的時候常常還沒想清楚。單純提問和單步小事直接做。其他任務先做必要的唯讀查看，動手前用兩三句話寫出：你理解的目標、做完會看到什麼、你替他決定了哪些事，然後接著做，不等他回覆。方向還沒定時，給兩到三個具體方向並標出推薦；能跑出來看的，先做最小樣品讓他挑。只有選錯會影響外部、無法還原或要大量重做時，才停下來問一題，並附上建議答案。' \
     '{hookSpecificOutput:{hookEventName:"UserPromptSubmit",additionalContext:$c}}'
 }
 
@@ -136,7 +144,7 @@ session_sync() {
 }
 
 (tty_respond) >/dev/null; tty_rc=$?
-o_think=$(think_first)
+o_think=$(state_intent)
 o_jev=$(jev_route)
 o_sync=$(session_sync 2>/dev/null)
 
