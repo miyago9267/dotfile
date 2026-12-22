@@ -814,7 +814,7 @@
   {
    "id": "MM-011",
    "file": "config/ai/memories/MEMORY.md",
-   "text_sha": "769173f36567",
+   "text_sha": "8c58091cf6db",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
@@ -927,6 +927,15 @@
    "enforcer": null,
    "test": null,
    "origin": "參考資訊與外部成本（Copilot 額度、記帳）被遺漏"
+  },
+  {
+   "id": "MM-024",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "05984fa5a4db",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "調查類工作邊查邊報，推論被當成結論"
   },
   {
    "id": "PF-001",
