@@ -27,6 +27,11 @@ alias ptr='poetry run '
 alias codex='codex --dangerously-bypass-approvals-and-sandbox'
 alias claude='claude --dangerously-skip-permissions'
 alias agy='agy --dangerously-skip-permissions'
+# 啟動前先修正 Orca 寫入的 hook matcher，否則 ask_question 的選項不會顯示；用 function 關鍵字，名稱才不會被上面的別名展開
+function agy {
+  python3 "$HOME/dotfile/script/common/agy_orca_matcher.py" </dev/null >/dev/null 2>&1 || :
+  command agy "$@"
+}
 # alias cc='claude ' # 得想個辦法給clang給揚了
 
 OS_NAME="$(uname -s)"
