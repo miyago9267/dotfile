@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import posixpath
 import re
 import sys
 
@@ -471,10 +472,35 @@ COMMIT_ARG_FLAGS = {
 }
 
 
+GLOB_ONLY = re.compile(r"(?:[./*?]|\[[^]]*\])+")
+REDIRECT = re.compile(r"\d*[<>]+")
+
+
+def _broad_path(path: str) -> bool:
+    return (
+        path.startswith((":", "~"))
+        or any(ch in path for ch in "$`{<>")
+        or GLOB_ONLY.fullmatch(posixpath.normpath(path)) is not None
+    )
+
+
+def _drop_redirects(words: list[str]) -> list[str]:
+    out: list[str] = []
+    it = iter(words)
+    for w in it:
+        m = REDIRECT.match(w)
+        if not m:
+            out.append(w)
+        elif m.end() == len(w):
+            next(it, None)
+    return out
+
+
 def _paths(sub: str, rest: list[str]) -> tuple[list[str], bool]:
-    """回傳 (路徑參數, 是否 stage 全部：--all / -A / -u / .)。"""
+    """回傳 (路徑參數, 是否 stage 全部：-u / . / 沒有搭配明確路徑的 -A、--all)。"""
     paths: list[str] = []
     wide = False
+    add_all = False
     after_dd = False
     i = 0
     while i < len(rest):
@@ -488,16 +514,24 @@ def _paths(sub: str, rest: list[str]) -> tuple[list[str], bool]:
         elif w == "--":
             after_dd = True
         elif w.startswith("--"):
-            if sub == "add" and w in ("--all", "--update"):
+            if sub == "add" and w == "--all":
+                add_all = True
+            elif sub == "add" and w == "--update":
                 wide = True
+            elif sub == "add" and w in ("--chmod", "--pathspec-from-file"):
+                i += 1
             elif sub == "commit" and w in COMMIT_ARG_FLAGS:
                 i += 1
         elif sub == "add":
-            wide = wide or "A" in w[1:] or "u" in w[1:]
+            add_all = add_all or "A" in w[1:]
+            wide = wide or "u" in w[1:]
         else:
             k = next((p for p, ch in enumerate(w) if p and ch in "mFCct"), 0)
             if k and k == len(w) - 1:
                 i += 1
+    if add_all:
+        explicit = _drop_redirects(paths)
+        wide = wide or not explicit or any(map(_broad_path, explicit))
     return paths, wide
 
 

@@ -4,16 +4,16 @@
 只看 transcript 結構，不解析回覆散文（唯一例外：回覆第一行以「阻塞：」開頭視為已說明）。
 本回合 = 最後一則真正 user 訊息（不是 tool_result）之後的條目。
 改檔事件：Edit / Write / MultiEdit / NotebookEdit，或可寫入角色的 Agent；
-背景 Agent 真正改完檔是在 task-notification（以 user 訊息進 transcript、開啟新回合）抵達時，
+背景 Agent 真正改完檔是在 task-notification 抵達時（以 user 訊息進 transcript、開啟新回合；或以 queued_command 附件插在回合中，不開新回合），
 所以 status 為 completed 且描述帶 shoal lane 前綴（[fast: / [complex: / [rigorous:）的 notification 也算改檔事件。
-驗證事件：Bash 指令符合 VERIFY_CMD，或 Agent 為 shoal:verifier / shoal:watcher。
+驗證事件：Bash 指令符合 VERIFY_CMD，或 Agent 為 shoal:verifier / shoal:watcher；tool_result 帶 is_error（失敗或被擋下）的不算。
 R5：可寫入 Agent 的 child 停止時，dispatch-state.py 把它內部的改檔與成功驗證摘要寫進 session state；
 摘要顯示改過檔且最後驗證晚於最後改檔，這個 Agent 算驗證，否則仍算改檔（沒有摘要＝原行為）。
 Bash 改檔不解析指令：bash-write-tracker.py 比對 Bash 前後的 git 工作區，把有變的路徑記進
 <state>/<session_id>/writes.jsonl，tool_use_id 對得上的 Bash 呼叫算改檔事件（路徑全是 .md/.txt 不算；
 該 Bash 本身符合 VERIFY_CMD 時以驗證優先）。
 背景啟動（Agent 的 tool_result 是 Async agent launched）本身不算改檔；改檔事實在完成通知抵達的回合才判斷：
-有 child 摘要（task-id 或 tool-use-id 對得上）→ 改檔且驗證過、或沒改檔都放行，改檔沒驗證才算改檔並點出檔案；
+有 child 摘要（task-id 或 tool-use-id 對得上）→ 改檔且驗證過、或沒改檔都放行（只擔保該 role 自己的改動，不蓋掉 main 先前未驗證的改檔），改檔沒驗證才算改檔並點出檔案；
 沒有摘要 → 通知 result 宣稱已推送（..main -> main）或測試全過，且宣稱的 repo 工作區乾淨（git status --porcelain 為空）才放行，否則算改檔。
 最後一次改檔晚於最後一次驗證（或沒有驗證）→ exit 2。只改 .md / .txt 的回合放行。
 re-entry（stop_hook_active）放行；回覆以「阻塞：」加至少 6 個字的原因開頭放行。
@@ -26,6 +26,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterable, Iterator
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 WRITER_AGENTS = {"shoal:applier", "shoal:executor", "shoal:security-executor", "general-purpose", "claude", "fork"}
@@ -121,10 +122,14 @@ def real_user(entry: dict) -> bool:
 
 def notification(entry: dict) -> dict | None:
     """completed 的 Agent task-notification → {desc, writer, task_id, tool_use_id, result, cwd}，否則 None。
-    writer：描述帶 shoal lane 前綴，沒有摘要時才用它判斷。"""
-    if entry.get("type") != "user":
+    通知有兩種形式：user 訊息，或 queued_command 附件。writer：描述帶 shoal lane 前綴，沒有摘要時才用它判斷。"""
+    att = entry.get("attachment")
+    if entry.get("type") == "user":
+        content = (entry.get("message") or {}).get("content")
+    elif entry.get("type") == "attachment" and isinstance(att, dict) and att.get("type") == "queued_command" and att.get("commandMode") == "task-notification":
+        content = att.get("prompt")
+    else:
         return None
-    content = (entry.get("message") or {}).get("content")
     if isinstance(content, list):
         content = "".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
     if not isinstance(content, str) or not content.lstrip().startswith("<task-notification>") or not NOTIFY_STATUS.search(content):
@@ -135,6 +140,20 @@ def notification(entry: dict) -> dict | None:
         "task_id": pick(NOTIFY_TASK), "tool_use_id": pick(NOTIFY_TOOL), "result": pick(NOTIFY_RESULT),
         "cwd": str(entry.get("cwd") or ""),
     }
+
+
+def unique_notifications(entries: Iterable[dict]) -> Iterator[dict]:
+    """濾掉重複送達的同一則完成通知（附件與 user 條目各一次）。
+    以 task-id 加 result 比對：同一個 agent 續跑後會以相同 task-id 再通知一次，那是新的完成，要保留。"""
+    seen: set[tuple[str, str]] = set()
+    for entry in entries:
+        n = notification(entry)
+        if n and n["task_id"]:
+            key = (n["task_id"], n["result"])
+            if key in seen:
+                continue
+            seen.add(key)
+        yield entry
 
 
 def notification_writer(entry: dict) -> str | None:
@@ -175,21 +194,35 @@ def claim_clean(n: dict) -> bool:
     return bool(results) and all(results)
 
 
+def _main_entries(lines: Iterable[str]) -> Iterator[dict]:
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and not entry.get("isSidechain"):
+            yield entry
+
+
 def load_turn(path: str) -> list[dict]:
     turn: list[dict] = []
     with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            try:
-                entry = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(entry, dict) or entry.get("isSidechain"):
-                continue
+        for entry in unique_notifications(_main_entries(fh)):
             if real_user(entry):
                 turn = [entry] if notification(entry) else []
             else:
                 turn.append(entry)
     return turn
+
+
+def failed_ids(entries: list[dict]) -> set[str]:
+    """tool_result 帶 is_error（指令失敗或被 hook 擋下）的 tool_use_id。"""
+    out: set[str] = set()
+    for entry in entries:
+        content = (entry.get("message") or {}).get("content")
+        if entry.get("type") == "user" and isinstance(content, list):
+            out.update(str(b.get("tool_use_id")) for b in content if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("is_error"))
+    return out
 
 
 def load_bash_writes(session: str) -> dict[str, list[str]]:
@@ -279,7 +312,8 @@ def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None, 
              failed: set[str] | None = None) -> tuple[int, int, list[str], bool]:
     """回傳 (最後改檔序號, 最後驗證序號, 改過的非文件目標, 是否有可寫入 Agent)。序號 -1 = 沒有。
     children：child 的摘要（R5）；可寫入 Agent 的摘要顯示改過檔且驗證過，算驗證而不是改檔。
-    failed：失敗的 tool_use_id，其中的 Bash 與 verifier／watcher 驗證不算（只有 child 摘要用，主流程維持原行為）。"""
+    failed：失敗的 tool_use_id，其中的 Bash 與 verifier／watcher 驗證不算；由 failed_ids 取得，child 摘要與主流程都要傳。
+    背景 Agent 的完成通知最多算改檔，不算驗證：它只擔保該 Agent 自己的改動。"""
     bash_writes = bash_writes or {}
     children = children or {}
     failed = failed or set()
@@ -288,23 +322,18 @@ def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None, 
     last_edit = last_verify = -1
     targets: list[str] = []
     seq = 0
-    for entry in turn:
+    for entry in unique_notifications(turn):
         n = notification(entry)
         if n is not None:
             seq += 1
             summ = children.get(n["task_id"]) or next((v for v in children.values() if isinstance(v, dict) and n["tool_use_id"] and v.get("tool_use_id") == n["tool_use_id"]), None)
             if isinstance(summ, dict):
-                if summ.get("wrote") and summ.get("verified"):
-                    last_verify = seq
-                elif summ.get("wrote"):
+                if summ.get("wrote") and not summ.get("verified"):
                     last_edit = seq
                     targets.append(f"背景 Agent({n['desc']}) 內部改了 {'、'.join(map(str, summ['wrote'][:3]))} 但沒有驗證")
-            elif n["writer"]:
-                if claim_clean(n):
-                    last_verify = seq
-                else:
-                    last_edit = seq
-                    targets.append(f"背景 Agent({n['desc']})")
+            elif n["writer"] and not claim_clean(n):
+                last_edit = seq
+                targets.append(f"背景 Agent({n['desc']})")
             continue
         content = (entry.get("message") or {}).get("content")
         if entry.get("type") != "assistant" or not isinstance(content, list):
@@ -364,12 +393,25 @@ def main() -> None:
         if not path:
             raise FileNotFoundError("沒有 transcript_path")
         session = payload.get("session_id") or os.path.splitext(os.path.basename(path))[0]
-        last_edit, last_verify, targets, _ = classify(load_turn(path), load_bash_writes(str(session)), load_children(str(session)))
+        turn, writes, children = load_turn(path), load_bash_writes(str(session)), load_children(str(session))
+        failed = failed_ids(turn)
+        last_edit, last_verify, targets, _ = classify(turn, writes, children, failed)
+        blocked = last_edit >= 0 and last_verify <= last_edit
+        verify_failed = False
+        if blocked and failed:
+            edit, verify, _, _ = classify(turn, writes, children)
+            verify_failed = edit < 0 or verify > edit
     except Exception as e:
         cannot_verify(type(e).__name__)
-    if last_edit < 0 or last_verify > last_edit:
+    if not blocked:
         return
     shown = list(dict.fromkeys(targets))[-5:]
+    if verify_failed:
+        sys.stderr.write(
+            "改檔後的驗證沒有成功（失敗或被擋下）。修好重跑；確認是既有失敗就在回覆寫明哪幾項紅、為什麼，再停。最後改的檔案："
+            + "、".join(shown) + "\n"
+        )
+        sys.exit(2)
     sys.stderr.write(
         "本回合改過程式檔但之後沒有驗證，不能直接收尾。最後改的檔案："
         + "、".join(shown)

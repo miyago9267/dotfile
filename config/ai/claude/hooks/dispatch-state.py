@@ -198,27 +198,16 @@ def summarize(session: str, path: str, done: dict) -> dict:
     if os.path.getsize(path) > MAX_TRANSCRIPT:
         raise ValueError("transcript 過大")
     entries: list[dict] = []
-    failed: set[str] = set()
     with open(path, encoding="utf-8") as fh:
         for line in fh:
             try:
                 e = json.loads(line)
             except ValueError:
                 continue
-            if not isinstance(e, dict):
-                continue
-            entries.append(e)
-            c = (e.get("message") or {}).get("content")
-            if e.get("type") == "user" and isinstance(c, list):
-                failed.update(
-                    str(b.get("tool_use_id"))
-                    for b in c
-                    if isinstance(b, dict)
-                    and b.get("type") == "tool_result"
-                    and b.get("is_error")
-                )
+            if isinstance(e, dict):
+                entries.append(e)
     last_edit, last_verify, targets, _ = ev.classify(
-        entries, ev.load_bash_writes(session), done, failed
+        entries, ev.load_bash_writes(session), done, ev.failed_ids(entries)
     )
     return {
         "wrote": list(dict.fromkeys(targets))[-10:],

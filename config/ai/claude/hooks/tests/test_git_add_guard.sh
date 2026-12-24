@@ -134,6 +134,32 @@ run all_add_top_pathspec deny "git add ':/'"
 run all_add_top_pathspec2 deny 'git add :/'
 run all_add_top_magic deny "git add ':(top)'"
 
+# --- -A / --all 加明確路徑：只 stage 該路徑，放行；含任何寬路徑或看不出內容的路徑照擋 ---
+run all_path_ok none 'git add -A src'
+run all_long_path_ok none 'git add --all src/a.py docs'
+run all_path_before_flag_ok none 'git add src -A'
+run all_dash_dash_path_ok none 'git add -A -- src/a.py'
+run all_dash_C_path_ok none 'git -C repo add -A src'
+run all_sub_glob_ok none 'git add -A src/*.py'
+run all_parent_path_ok none 'git add -A ../lib'
+for w in . ./ .. ../ ../.. ./. src/.. / '~' :/ ':/src' "':(top)'" "':!src'" '*' "'*'" './*' '**' '?*' '[a-z]*' '{.,src}' '$DIR' '"$DIR/src"' '$(pwd)' '`pwd`'; do
+  run "all_wide $w" deny "git add -A $w"
+  run "all_long_mixed $w" deny "git add --all src $w"
+done
+# 重導向與選項的值不是路徑
+for r in '2>/dev/null' '> /dev/null' '>/tmp/log 2>&1' '>> log' '>| log' '< x' '<<< x' '2> err .' '.>log' '--chmod +x' '--pathspec-from-file list'; do
+  run "all_not_path $r" deny "git add -A $r"
+done
+run all_path_redirect_ok none 'git add -A src 2>/dev/null'
+run all_path_redirect_space_ok none 'git add -A src > /tmp/log 2>&1'
+run all_dash_dash_only deny 'git add -A --'
+run all_dash_dash_dot deny 'git add -A -- .'
+run all_update_path deny 'git add -Au src'
+run intent_dot deny 'git add -N .'
+run all_ai_path deny 'git add -A .ai/x'
+run all_ai_mixed deny 'git add --all src .ai'
+run all_ai_cd deny 'cd .ai && git add -A x'
+
 run empty_command none ''
 for raw in '{"tool_input":{}}' 'not json'; do # stdin 不是預期格式：無輸出、exit 0
   n=$((n + 1))

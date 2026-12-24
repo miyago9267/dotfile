@@ -499,7 +499,7 @@
   {
    "id": "CL-007",
    "file": "config/ai/claude/AGENTS.md",
-   "text_sha": "8c0e9b036049",
+   "text_sha": "3c9702cbf9c7",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
@@ -954,6 +954,15 @@
    "enforcer": null,
    "test": null,
    "origin": "調查類工作邊查邊報，推論被當成結論"
+  },
+  {
+   "id": "MM-025",
+   "file": "config/ai/memories/MEMORY.md",
+   "text_sha": "bbe07b37df0c",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "agent 找不到 SSH 主機的連線資訊"
   },
   {
    "id": "PF-001",

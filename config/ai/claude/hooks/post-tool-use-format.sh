@@ -57,7 +57,7 @@ fix_markdown() {
   elif command -v markdownlint &>/dev/null; then
     markdownlint --fix "$file" 2>/dev/null || true
   elif command -v npx &>/dev/null; then
-    npx --yes markdownlint-cli2 --fix "$file" 2>/dev/null || true
+    npx --yes markdownlint-cli2 ${cfg[@]+"${cfg[@]}"} --fix "$file" >/dev/null 2>&1 || true
   fi
 }
 

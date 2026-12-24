@@ -334,7 +334,7 @@ def uncommitted_hit(text: str, user_text: str, entries: list[dict], ce, session:
     if ce.BLOCKED.match(text) or NO_COMMIT.search(user_text or ""):
         return None
     writes = ce.load_bash_writes(session)
-    last_edit, last_verify, _targets, _ = ce.classify(entries[::-1], writes)
+    last_edit, last_verify, _targets, _ = ce.classify(entries[::-1], writes, failed=ce.failed_ids(entries))
     if last_edit < 0 or last_verify <= last_edit:
         return None
     paths: list[str] = []

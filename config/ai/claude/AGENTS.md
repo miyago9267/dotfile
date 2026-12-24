@@ -22,8 +22,7 @@
   high-impact audit 建議 `/effort xhigh`。
 - Workflow、Agent、background Bash、ScheduleWakeup 由 agent 決定：大型可平行
   工作用 Workflow；2-5 個獨立小任務用平行 Agent；會持續產生 output 的長指令用
-  background Bash；harness 無法通知的 external state（CI、deploy）用
-  ScheduleWakeup。
+  background Bash；等 CI/deploy 派 `shoal:watcher`，ScheduleWakeup 保底。
 - 禁止 zombie wait：不開只為了等待的 background shell（`sleep`、空 tail、
   空 poll）。需要等就排 wakeup，不然現在做完。
 - `/loop` 的 default prompt 在 `~/.claude/loop.md`，搭配 `cicd-watch`、

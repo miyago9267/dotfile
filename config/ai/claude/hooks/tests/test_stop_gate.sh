@@ -22,6 +22,7 @@ for k in kinds:
     if k == "edit": tool("Edit", {"file_path": "/x/foo.py"}, "ok")
     if k.startswith("edit:"): tool("Edit", {"file_path": k[5:]}, "ok")
     if k == "verify": tool("Bash", {"command": "pytest -q"}, "1 passed")
+    if k == "verifyfail": tool("Bash", {"command": "pytest -q"}, "1 failed", True)
     if k == "read": tool("Read", {"file_path": "/x/foo.py"}, "ok")
     if k == "deny": tool("Bash", {"command": "git add ."}, "PreToolUse:Bash hook error: git add guard: use explicit paths", True)
     if k == "ask": tool("AskUserQuestion", {"questions": []}, "ok")
@@ -183,6 +184,9 @@ o=$(run r17.jsonl '已改好，測試全過。' 0 Stop r17a); expect_block r17_b
 o=$(run r17o.jsonl '已改好，測試全過。' 0 Stop r17b); expect_pass r17_other_owner "$o"
 o=$(run r17u.jsonl '已改好。' 0 Stop r17c); expect_block r17_unverified_reports_completion "$o" "沒有驗證"
 printf '%s' "$o" | grep -q "已驗證但未提交" && { echo "FAIL r17_unverified 不該報未提交"; fail=1; }
+mk r17x.jsonl e6 "改 foo" "edit:$T/own/foo.py" verifyfail
+o=$(run r17x.jsonl '已改好。' 0 Stop r17h); expect_block r17_failed_verify "$o" "驗證沒有成功"
+printf '%s' "$o" | grep -q "已驗證但未提交" && { echo "FAIL r17_failed_verify 不該報未提交"; fail=1; }
 o=$(run r17d.jsonl '已改好。' 0 Stop r17d); expect_pass r17_doc_only "$o"
 o=$(run r17n.jsonl '已改好，測試全過。' 0 Stop r17e); expect_pass r17_user_said_no_commit "$o"
 o=$(run r17.jsonl '阻塞：缺少推送權限，無法提交。' 0 Stop r17f); expect_pass r17_blocked_reply "$o"

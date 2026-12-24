@@ -65,6 +65,15 @@ r rel_deny release 'bash -c "npm publish"' deny
 r rel_none release 'echo "npm publish"' none
 r add_deny gitadd 'git add --all' deny
 r add_none gitadd 'git add src/a.py' none
+r add_all_path gitadd 'git add -A src/a.py' none
+r add_all_long_path gitadd 'git add --all -- src docs' none
+r add_all_mixed_dot gitadd 'git add -A src .' deny
+r add_all_parent gitadd 'git add -A ..' deny
+r add_all_star gitadd 'git add --all *' deny
+r add_all_var gitadd 'git add -A "$DIR"' deny
+r add_all_subst gitadd 'git add -A $(pwd)' deny
+r add_update_path gitadd 'git add -u src' deny
+r add_all_ai gitadd 'git add -A .ai/x' deny
 
 # 錯誤處理：未知模式 exit 2
 n=$((n + 1))

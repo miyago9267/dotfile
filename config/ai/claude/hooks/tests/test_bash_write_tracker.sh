@@ -19,13 +19,13 @@ hook() { # mode id cwd
   python3 -c 'import json,sys; print(json.dumps({"session_id":"S","tool_use_id":sys.argv[1],"cwd":sys.argv[2]}))' "$2" "$3" | python3 "$TRK" "$1"
 }
 WRITES="$BASH_WRITE_STATE/S/writes.jsonl"
-guard() { # id command → 以 transcript 跑 guard，回傳 exit code
-  python3 - "$T/tr.jsonl" "$1" "$2" <<'PY'
+guard() { # id command [is_error 0|1] → 以 transcript 跑 guard，回傳 exit code
+  python3 - "$T/tr.jsonl" "$1" "$2" "${3:-0}" <<'PY'
 import json, sys
-out, tid, cmd = sys.argv[1:4]
+out, tid, cmd, err = sys.argv[1:5]
 rows = [{"type": "user", "message": {"role": "user", "content": "做事"}},
         {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": "Bash", "input": {"command": cmd}}]}},
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": "ok"}]}}]
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": "ok", "is_error": err == "1"}]}}]
 open(out, "w").write("\n".join(json.dumps(r) for r in rows) + "\n")
 PY
   printf '{"session_id":"S","transcript_path":"%s","last_assistant_message":"好了"}' "$T/tr.jsonl" | python3 "$GUARD" 2>"$T/err" >/dev/null
@@ -85,9 +85,9 @@ before=$(wc -l < "$WRITES")
 hook pre f2 "$REPO"; hook fail f2 "$REPO"
 [ "$(wc -l < "$WRITES")" = "$before" ] || { echo "FAIL fail_mode_no_change"; fail=1; }
 [ ! -e "$BASH_WRITE_STATE/S/f1.json" ] && [ ! -e "$BASH_WRITE_STATE/S/f2.json" ] || { echo "FAIL fail_mode_pre_removed"; fail=1; }
-# 主流程：失敗的非驗證指令改檔要擋；失敗的驗證指令維持原行為（classify 不看主流程的成敗，驗證優先）
-guard f1 "sed -i s/a/b/ failed.sh && false"; [ $? = 2 ] || { echo "FAIL fail_mode_main_blocks"; fail=1; }
-guard f1 "bash tests/test_a.sh"; [ $? = 0 ] || { echo "FAIL fail_mode_main_verify_unchanged"; fail=1; }
+# 主流程：失敗的非驗證指令改檔要擋；失敗的驗證指令不算驗證，改了檔一樣要擋
+guard f1 "sed -i s/a/b/ failed.sh && false" 1; [ $? = 2 ] || { echo "FAIL fail_mode_main_blocks"; fail=1; }
+guard f1 "bash tests/test_a.sh" 1; [ $? = 2 ] || { echo "FAIL fail_mode_main_failed_verify_blocks"; fail=1; }
 # settings.json：成功走 post、失敗走 fail，逾時相同
 python3 - "$HD/../settings.json" <<'PY' || { echo "FAIL settings_registration"; fail=1; }
 import json, sys

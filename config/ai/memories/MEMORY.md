@@ -37,6 +37,7 @@
 - 永遠不要使用 sudo/root。不要用 `docker run` 手動建立 CI/CD-managed
   containers。
 - 可進行 shell access 時，執行 CLI work 前先 source `~/.zshrc`。
+- SSH主機：`~/dotfile/script/common/ssh-hosts`
 - secrets 使用 credential broker；絕不把 secret value 暴露在 chat、logs、
   files、command arguments 或 tool output。
   - `agent-secret list` 看有哪些名稱；`agent-secret run <名稱> -- <指令>` 把值注入單一指令。
