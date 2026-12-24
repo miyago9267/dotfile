@@ -334,9 +334,8 @@ def classify(turn: list[dict], bash_writes: dict[str, list[str]] | None = None, 
                     if b.get("id") not in failed:
                         last_verify = seq
             elif name == "Bash":
-                if verify_offset(str(inp.get("command") or "")) is not None:
-                    if b.get("id") not in failed:
-                        last_verify = seq
+                if verify_offset(str(inp.get("command") or "")) is not None and b.get("id") not in failed:
+                    last_verify = seq
                 elif b.get("id") in bash_writes:
                     last_edit = seq
                     targets.append("Bash 改了 " + "、".join(bash_writes[b["id"]][:3]))

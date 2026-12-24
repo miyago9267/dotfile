@@ -9,7 +9,7 @@ PreToolUse(Agent|Task) 由 agent-dispatch-guard.py 呼叫本檔的 admit()：放
 
 state：~/.claude/state/dispatch/<session>.json（DISPATCH_STATE 可覆寫目錄）
   {"records": [{caller, tool_use_id, subagent_type, t, agent_id?}], "done": {agent_id: {...}}}
-上限：同一 caller 3 個存活 child、整個 session 8 個存活 agent。per-caller 只算已配對的紀錄與 60 秒內尚在
+上限：同一 caller 6 個存活 child、整個 session 16 個存活 agent。per-caller 只算已配對的紀錄與 60 秒內尚在
 等配對的紀錄；配對失敗的舊紀錄只算 session 總量。紀錄 30 分鐘後丟棄（背景 agent 若沒有 SubagentStop 也靠它清掉）。
 state 讀寫失敗一律不擋（fail-open，避免卡死派工），錯誤一行寫進 <state>/errors.log。
 """
@@ -28,8 +28,8 @@ from contextlib import contextmanager
 TTL = 1800
 DONE_TTL = 86400
 PAIR_GRACE = 60
-PER_CALLER = 3
-PER_SESSION = 8
+PER_CALLER = 6
+PER_SESSION = 16
 LOCK_WAIT = 1.0
 MAX_TRANSCRIPT = 10 * 1024 * 1024
 

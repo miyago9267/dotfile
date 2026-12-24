@@ -37,8 +37,8 @@ priority: high
   測試：executor 派 executor 放行；verifier 派 executor 擋；scout 派任何 role 擋。
 - **R2**: `settings.json` shall set `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=3` explicitly, so main → executor → executor → leaf is reachable and a fourth level is not.
 - **R3**: The guard shall record each dispatch as `{caller agent_id or "main", tool_use_id, subagent_type, t}` in `~/.claude/state/dispatch/<session>.json`. SubagentStart shall pair the new `agent_id` with the oldest unpaired record of the same `subagent_type`; SubagentStop shall remove it. Records older than 30 minutes are dropped.
-- **R4**: While a caller has 3 live children, its next Agent call shall be denied; while the session has 8 live agents, any Agent call shall be denied.
-  測試：3 個並行後第 4 個擋；其中一個 Stop 後放行；TTL 過期後放行；pairing 失敗時只算 session 總量。
+- **R4**: While a caller has 6 live children, its next Agent call shall be denied; while the session has 16 live agents, any Agent call shall be denied.
+  測試：6 個並行後第 7 個擋；session 滿 16 個後第 17 個擋；其中一個 Stop 後放行；TTL 過期後放行；pairing 失敗時只算 session 總量。
 - **R5**: When a child stops, SubagentStop shall copy its verification events (successful VERIFY_CMD runs and their trees) and its writes into the session's state, so the main completion-evidence check counts a verifier run inside an executor.
   測試：executor 內部派 verifier 驗證後，main 收尾放行；executor 內部改檔未驗證時 main 收尾被擋。
 - **R6**: The 「Never spawn further subagents」 text in the 9 role files and the bootstrap, and registry rule CL-011, shall be replaced by the R1 matrix; roles allowed to dispatch get `Agent` in `tools`.
@@ -62,7 +62,7 @@ priority: high
 ## Rabbit Holes
 
 - SubagentStart 配對在同型並行時可能配錯；錯配只影響 per-caller 計數，session 總量仍正確。
-- 三層並行時額度消耗會放大；上線後一週比較 Claude 額度用量，超過原本 1.5 倍就把 session 上限降到 5。
+- 三層並行時額度消耗會放大；上線後一週比較 Claude 額度用量，超過原本 1.5 倍就把 session 上限降到 5。（2026-12-24 由 Miyago 決定取代：上限改為同一 caller 6 個、session 16 個，理由是額度用不完、速度與品質優先。）
 
 ## Phases
 
@@ -88,7 +88,7 @@ priority: high
 
 - R2：`settings.json` 的 `env` 設 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=3`。
 - R3：記錄放進 `agent-dispatch-guard.py` 的放行路徑，只有通過 R10、R15、R16 後才記，被它擋下的派工不留紀錄。shoal 的 dispatch guard 與本 guard 並行執行，shoal 擋下但本 guard 放行的派工會留下一筆永遠配不到的紀錄，只算 session 總量，30 分鐘後消失。SubagentStart 對不到紀錄（fork、未登記型別）時什麼都不做。
-- R4 的計數：per-caller 只算「已配對」或「60 秒內尚在等配對」的紀錄，因為同一則訊息的並行派工在各自的 SubagentStart 之前就已經進 PreToolUse，若只算已配對會讓並行的第 4 個漏過；超過 60 秒仍未配對的紀錄（配對失敗、被別的 guard 擋下）只算 session 總量。deny 訊息依 R29：「等現有 subagent 回報再派，或把工作併進現有的 subagent」。
+- R4 的計數：per-caller 只算「已配對」或「60 秒內尚在等配對」的紀錄，因為同一則訊息的並行派工在各自的 SubagentStart 之前就已經進 PreToolUse，若只算已配對會讓並行的第 7 個漏過；超過 60 秒仍未配對的紀錄（配對失敗、被別的 guard 擋下）只算 session 總量。deny 訊息依 R29：「等現有 subagent 回報再派，或把工作併進現有的 subagent」。
 - fail-open：state 讀不到、寫不了、壞掉、鎖逾時（1 秒）一律不擋，錯誤一行寫進 `~/.claude/state/dispatch/errors.log`；壞掉的檔當成空，下一次寫入自癒。理由：這條只是並行上限，擋錯的代價（派工卡死、main 無法往前）高於漏擋一次；與 R11 那類安全關卡的 fail closed 不同。沒有 `session_id` 的 payload 不記錄。
 - hook 逾時：PreToolUse 在 guard 的 5 秒內只做一次小檔案讀寫與 flock（最多等 1 秒）；SubagentStart timeout 5；SubagentStop timeout 8，transcript 超過 10MB 不摘要（記 log）。逾時等於放行，所以沒有任何一支需要自己 deny。
 - SubagentStop 若被 stop-gate 的 R32 擋下一次、agent 繼續作業，紀錄在第一次 Stop 就移除（短暫少算一個存活 agent），摘要在第二次 Stop 以完整 transcript 覆寫，`tool_use_id` 沿用前一次摘要。

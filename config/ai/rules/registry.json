@@ -841,7 +841,7 @@
   {
    "id": "MM-012",
    "file": "config/ai/memories/MEMORY.md",
-   "text_sha": "f1ad90185e1d",
+   "text_sha": "2f54173750e5",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
@@ -1683,7 +1683,7 @@
    "path": "config/ai/claude/hooks/dispatch-state.py",
    "layer": "block",
    "test": "config/ai/claude/hooks/tests/test_dispatch_state.sh",
-   "origin": "多層派工（深度三層）要有並行上限（同一 caller 3 個、整個 session 8 個存活 subagent），且 child 內部的改檔與驗證要歸到 session 層，main 收尾才不會誤擋 executor 內部派 verifier 驗證過的改動（multi-layer-dispatch R3 到 R5）"
+   "origin": "多層派工（深度三層）要有並行上限（同一 caller 6 個、整個 session 16 個存活 subagent），且 child 內部的改檔與驗證要歸到 session 層，main 收尾才不會誤擋 executor 內部派 verifier 驗證過的改動（multi-layer-dispatch R3 到 R5）"
   }
  ]
 }

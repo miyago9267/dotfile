@@ -34,20 +34,20 @@ ev() { # mode session agent_id agent_type [transcript]
 expect() { [ "$2" = "$3" ] || bad "$1 expect=$2 got=$3"; }
 recs() { jq -rc "$2" "$DISPATCH_STATE/$1.json"; }
 
-# --- R4：3 個並行後第 4 個擋 ---
+# --- R4：6 個並行後第 7 個擋 ---
 S=s1
-for i in 1 2 3; do expect "par$i" allow "$(pre $S main shoal:executor tu$i)"; done
-expect par4 deny "$(pre $S main shoal:executor tu4)"
+for i in 1 2 3 4 5 6; do expect "par$i" allow "$(pre $S main shoal:executor tu$i)"; done
+expect par7 deny "$(pre $S main shoal:executor tu7)"
 grep -q '等現有 subagent 回報再派，或把工作併進現有的 subagent' "$T/last_reason" || bad "deny 訊息缺替代做法"
-expect nrec3 3 "$(recs $S '.records|length')"                       # deny 的不記錄
+expect nrec6 6 "$(recs $S '.records|length')"                       # deny 的不記錄
 # 另一個 caller 不受 main 的上限影響
 expect other_caller allow "$(pre $S ag1 shoal:scout tuc1)"
 # SubagentStart 配對、一個 Stop 後放行
 ev start $S aid1 shoal:executor
 expect paired aid1 "$(recs $S '.records[0].agent_id')"
-expect still_deny deny "$(pre $S main shoal:executor tu5)"
+expect still_deny deny "$(pre $S main shoal:executor tu8)"
 ev stop $S aid1 shoal:executor
-expect after_stop allow "$(pre $S main shoal:executor tu6)"
+expect after_stop allow "$(pre $S main shoal:executor tu9)"
 expect stop_removed 0 "$(recs $S '[.records[]|select(.agent_id=="aid1")]|length')"
 
 # --- 配對只看同 subagent_type 最舊的未配對紀錄 ---
@@ -63,7 +63,7 @@ S=s3
 python3 - "$DISPATCH_STATE/$S.json" <<'PY'
 import json, sys, time
 old = time.time() - 1900
-json.dump({"records": [{"caller": "main", "tool_use_id": f"o{i}", "subagent_type": "executor", "t": old, "agent_id": f"old{i}"} for i in range(3)], "done": {}}, open(sys.argv[1], "w"))
+json.dump({"records": [{"caller": "main", "tool_use_id": f"o{i}", "subagent_type": "executor", "t": old, "agent_id": f"old{i}"} for i in range(6)], "done": {}}, open(sys.argv[1], "w"))
 PY
 expect ttl_allow allow "$(pre $S main shoal:executor n1)"
 expect ttl_dropped 1 "$(recs $S '.records|length')"
@@ -73,9 +73,9 @@ S=s4
 python3 - "$DISPATCH_STATE/$S.json" <<'PY'
 import json, sys, time
 old = time.time() - 120
-json.dump({"records": [{"caller": "main", "tool_use_id": f"u{i}", "subagent_type": "executor", "t": old} for i in range(5)], "done": {}}, open(sys.argv[1], "w"))
+json.dump({"records": [{"caller": "main", "tool_use_id": f"u{i}", "subagent_type": "executor", "t": old} for i in range(10)], "done": {}}, open(sys.argv[1], "w"))
 PY
-for i in 1 2 3; do expect "unpaired_ok$i" allow "$(pre $S main shoal:executor m$i)"; done   # main 5 個舊未配對不算 per-caller，總量到 8
+for i in 1 2 3 4 5 6; do expect "unpaired_ok$i" allow "$(pre $S main shoal:executor m$i)"; done   # main 10 個舊未配對不算 per-caller，總量到 16，下一個（第 17 個）擋
 expect session_cap deny "$(pre $S ag9 shoal:scout z1)"
 grep -q '本 session' "$T/last_reason" || bad "session 上限訊息"
 
@@ -234,6 +234,27 @@ ev stop r6f sk1 shoal:executor "$T/v1.jsonl"
 expect r6_first_summary true "$(recs r6f '.done.sk1.verified')"
 ev stop r6f sk1 shoal:executor "$T/not-exist.jsonl"
 expect r6_stale_done_dropped null "$(recs r6f '.done.sk1.verified')"
+
+# --- 驗證指令同時改檔：失敗時算改檔、不算驗證；成功時維持算驗證 ---
+bw() { # session tool_use_id path：模擬 bash-write tracker 的紀錄
+  mkdir -p "$BASH_WRITE_STATE/$1"
+  printf '{"tool_use_id":"%s","agent":"x","repo":"/r","t0":1,"t1":2,"paths":["%s"]}\n' "$2" "$3" >> "$BASH_WRITE_STATE/$1/writes.jsonl"
+}
+CMD="sed -i s/a/b/ b.py && pytest tests/test_b.py"
+child fw1 "E:/r/a.py" "B:pytest tests/test_a.py" "F:$CMD"
+bw r7a c2 /r/b.py; ev stop r7a x7a shoal:executor "$T/fw1.jsonl"; main_tr m7a t7a x7a
+expect r7_failed_write_unverified false "$(recs r7a '.done.x7a.verified')"
+expect r7_failed_write_listed true "$(recs r7a '.done.x7a.wrote|any(contains("/r/b.py"))')"
+expect r7_failed_write_main block "$(stopgate r7a m7a)"
+child fw2 "E:/r/a.py" "B:pytest tests/test_a.py" "B:$CMD"
+bw r7b c2 /r/b.py; ev stop r7b x7b shoal:executor "$T/fw2.jsonl"; main_tr m7b t7b x7b
+expect r7_ok_write_verified true "$(recs r7b '.done.x7b.verified')"
+expect r7_ok_write_main allow "$(stopgate r7b m7b)"
+# 失敗但沒改檔：先前成功的驗證仍有效
+child fw3 "E:/r/a.py" "B:pytest tests/test_a.py" "F:pytest tests/test_b.py"
+ev stop r7c x7c shoal:executor "$T/fw3.jsonl"; main_tr m7c t7c x7c
+expect r7_failed_nowrite_verified true "$(recs r7c '.done.x7c.verified')"
+expect r7_failed_nowrite_main allow "$(stopgate r7c m7c)"
 
 [ $fail = 0 ] && echo "PASS test_dispatch_state"
 exit $fail
