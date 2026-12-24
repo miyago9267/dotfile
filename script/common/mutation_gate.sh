@@ -9,7 +9,7 @@
 # 工作異常終止、沒留下結果也算 FAIL。
 #
 # 用法：mutation_gate.sh [--root DIR] [--only 檔名子字串]
-# 環境變數：MUTATION_GATE_JOBS=同時執行數（正整數，預設 CPU 數）
+# 環境變數：MUTATION_GATE_JOBS=同時執行數（正整數，預設 CPU 數的一半，避免計時測試因負載誤判）
 # 相容 bash 3.2；需要 python3（讀 registry）。
 set -u
 
@@ -27,7 +27,8 @@ REG="$ROOT/config/ai/rules/registry.json"
 [ -f "$REG" ] || { echo "[mutation-gate] 找不到 $REG，請先建立 registry。" >&2; exit 2; }
 command -v python3 >/dev/null 2>&1 || { echo "[mutation-gate] 需要 python3。" >&2; exit 2; }
 
-JOBS=${MUTATION_GATE_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
+CPUS=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || CPUS=4
+JOBS=${MUTATION_GATE_JOBS:-$(((CPUS + 1) / 2))}
 case "$JOBS" in
   ''|*[!0-9]*|0*) echo "[mutation-gate] MUTATION_GATE_JOBS 要是正整數：$JOBS" >&2; exit 2 ;;
 esac
