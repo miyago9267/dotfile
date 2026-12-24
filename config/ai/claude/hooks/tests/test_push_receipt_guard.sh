@@ -56,6 +56,41 @@ denied "$R" "git add a.sh && git commit -m x && git push"; ck commit_and_push_de
 # 9 只有 pre 沒有 post（驗證失敗）→ deny
 newrepo r9; echo b >> a.sh; trk pre f1 "$R" "bash tests/t.sh"; commit a.sh
 denied "$R" "git push"; ck failed_verify_deny $?
+# 9b 驗證失敗走 fail：不論有沒有改檔都沒有收據、推送仍擋；改檔有記錄，沒改檔不記
+receipts() { cat "$RECEIPT_STATE"/*.jsonl 2>/dev/null | wc -l | tr -d ' '; }
+newrepo r9b; echo b >> a.sh; r0=$(receipts)
+trk pre f2 "$R" "bash tests/t.sh"; echo c >> other.sh; trk fail f2 "$R" "bash tests/t.sh"
+grep '"f2"' "$BASH_WRITE_STATE/S/writes.jsonl" | grep -q 'other.sh'; ck failed_verify_write_recorded $?
+git checkout -q other.sh; commit a.sh   # HEAD 與 pre 時的 tree 相同，若誤發收據就會放行
+[ "$(receipts)" = "$r0" ]; ck failed_verify_write_no_receipt $?
+denied "$R" "git push"; ck failed_verify_write_deny $?
+newrepo r9c; echo b >> a.sh; trk pre f3 "$R" "bash tests/t.sh"; trk fail f3 "$R" "bash tests/t.sh"; commit a.sh
+! grep -q '"f3"' "$BASH_WRITE_STATE/S/writes.jsonl"; ck failed_verify_nowrite_not_recorded $?
+[ "$(receipts)" = "$r0" ]; ck failed_verify_nowrite_no_receipt $?
+denied "$R" "git push"; ck failed_verify_nowrite_deny $?
+# 對照：成功的驗證同時改檔，改檔紀錄與收據都在
+newrepo r9d; echo b >> a.sh; trk pre s1 "$R" "bash tests/t.sh"; echo c >> other.sh; trk post s1 "$R" "bash tests/t.sh"
+grep '"s1"' "$BASH_WRITE_STATE/S/writes.jsonl" | grep -q 'other.sh'; ck ok_verify_write_recorded $?
+[ "$(receipts)" = "$((r0 + 1))" ]; ck ok_verify_receipt $?
+git checkout -q other.sh; commit a.sh; quiet "$R" "git push"; ck ok_verify_allow $?
+# 9c 背景執行或前景逾時轉背景：post 帶 backgroundTaskId，結果未知 → 沒有收據、推送仍擋，改檔照記
+rpost() { # id cwd tool_response(JSON)
+  python3 -c 'import json,sys; print(json.dumps({"session_id":"S","tool_use_id":sys.argv[1],"cwd":sys.argv[2],"tool_input":{"command":"bash tests/t.sh"},"tool_response":json.loads(sys.argv[3])}))' "$1" "$2" "$3" | python3 "$TRK" post
+}
+newrepo r9e; echo b >> a.sh; r0=$(receipts)
+trk pre bg1 "$R" "bash tests/t.sh"; echo c >> other.sh; rpost bg1 "$R" '{"stdout":"","backgroundTaskId":"b1"}'
+grep '"bg1"' "$BASH_WRITE_STATE/S/writes.jsonl" | grep -q 'other.sh'; ck background_write_recorded $?
+git checkout -q other.sh; commit a.sh
+[ "$(receipts)" = "$r0" ]; ck background_no_receipt $?
+denied "$R" "git push"; ck background_deny $?
+# 欄位為空、缺少或 tool_response 是字串 → 收據照舊
+i=0
+for resp in '{"stdout":"ok","backgroundTaskId":""}' '{"backgroundTaskId":null}' '{"stdout":"ok"}' '"backgroundTaskId"'; do
+  i=$((i+1)); newrepo "r9f$i"; echo b >> a.sh; r0=$(receipts)
+  trk pre "fg$i" "$R" "bash tests/t.sh"; rpost "fg$i" "$R" "$resp"; commit a.sh
+  [ "$(receipts)" = "$((r0 + 1))" ]; ck "foreground_receipt_$i" $?
+  quiet "$R" "git push"; ck "foreground_allow_$i" $?
+done
 # 10 從別的 cwd 找到正確 repo
 newrepo r10; echo b >> a.sh; verify "$R"; commit a.sh   # r10：有收據
 newrepo r10b; echo b >> a.sh; commit a.sh                # r10b：沒收據

@@ -408,6 +408,16 @@
     ],
     "PostToolUseFailure": [
       {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/dotfile/config/ai/claude/hooks/bash-write-tracker.py fail",
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "hooks": [
           {
             "type": "command",
@@ -532,6 +542,9 @@
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "medium"
+    },
+    "claude-opus-5-6": {
+      "effortLevel": "xhigh"
     }
   },
   "advisorModel": "fable",

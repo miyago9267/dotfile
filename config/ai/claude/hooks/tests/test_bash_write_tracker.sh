@@ -78,6 +78,27 @@ grep -q '"t8"' "$WRITES" || { echo "FAIL same_agent_edit_counts"; fail=1; }
 ahook pre t9 main; ahook pre t10 sub2; printf 'z\n' > shared.sh; ahook post t9 main; ahook post t10 sub2
 guard t9 "ssh host sleep 1"; [ $? = 0 ] || { echo "FAIL concurrent_other_bash"; fail=1; }
 
+# 5c 指令失敗（PostToolUseFailure → fail）：有改檔照記、沒改檔不記，pre 檔都清掉
+hook pre f1 "$REPO"; printf 'x\n' > failed.sh; hook fail f1 "$REPO"
+grep '"f1"' "$WRITES" | grep -q 'failed.sh' || { echo "FAIL fail_mode_records"; fail=1; }
+before=$(wc -l < "$WRITES")
+hook pre f2 "$REPO"; hook fail f2 "$REPO"
+[ "$(wc -l < "$WRITES")" = "$before" ] || { echo "FAIL fail_mode_no_change"; fail=1; }
+[ ! -e "$BASH_WRITE_STATE/S/f1.json" ] && [ ! -e "$BASH_WRITE_STATE/S/f2.json" ] || { echo "FAIL fail_mode_pre_removed"; fail=1; }
+# 主流程：失敗的非驗證指令改檔要擋；失敗的驗證指令維持原行為（classify 不看主流程的成敗，驗證優先）
+guard f1 "sed -i s/a/b/ failed.sh && false"; [ $? = 2 ] || { echo "FAIL fail_mode_main_blocks"; fail=1; }
+guard f1 "bash tests/test_a.sh"; [ $? = 0 ] || { echo "FAIL fail_mode_main_verify_unchanged"; fail=1; }
+# settings.json：成功走 post、失敗走 fail，逾時相同
+python3 - "$HD/../settings.json" <<'PY' || { echo "FAIL settings_registration"; fail=1; }
+import json, sys
+hooks = json.load(open(sys.argv[1], encoding="utf-8"))["hooks"]
+def reg(event):
+    return [(h["command"].rsplit(" ", 1)[-1], h["timeout"]) for g in hooks[event] if g.get("matcher") == "Bash"
+            for h in g["hooks"] if "bash-write-tracker.py" in h["command"]]
+post, failure = reg("PostToolUse"), reg("PostToolUseFailure")
+sys.exit(0 if [m for m, _ in post] == ["post"] and failure == [("fail", post[0][1])] else 1)
+PY
+
 # 6 非 git 目錄 → 靜默 exit 0、不建任何狀態
 mkdir "$T/plain"
 out=$(hook pre n1 "$T/plain" 2>&1); rc=$?

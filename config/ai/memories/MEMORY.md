@@ -28,8 +28,8 @@
 - Commits 不含 AI attribution。
 - 調查類工作先量完所有嫌疑，再一次回報驗證後結論（2026-12-14）。
 - 選模型、派工與審查：能力 > 速度 > 成本（2026-12-22）；Max 額度儘管用，按量計費的仍要省。
-- Main session 用 high effort 討論、拆工再平行派 role（嫌慢降回 medium，最高
-  xhigh）；實際的 shell 與修改工作偏好交給 role，換可觀測性與 fresh context。
+- Main session 用 xhigh effort 討論、拆工再平行派 role（嫌慢再降）；實際的
+  shell 與修改工作偏好交給 role，換可觀測性與 fresh context。
   他最在意速度與隧道視野，嚴謹度交給多個 role 把關。
 
 ## Safety 與環境

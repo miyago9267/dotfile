@@ -841,7 +841,7 @@
   {
    "id": "MM-012",
    "file": "config/ai/memories/MEMORY.md",
-   "text_sha": "2f54173750e5",
+   "text_sha": "8ff9f943c308",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
@@ -1627,7 +1627,7 @@
    "path": "config/ai/claude/hooks/bash-write-tracker.py",
    "layer": "structure",
    "test": null,
-   "origin": "只是記錄器：比對 Bash 前後 git 工作區，供 completion-evidence-guard 認定 Bash 改檔，也負責記錄驗證收據供 push-receipt-guard 使用，由 test_bash_write_tracker.sh、test_push_receipt_guard.sh 與 completion-evidence-guard 的測試覆蓋"
+   "origin": "只是記錄器：比對 Bash（含失敗的指令）前後 git 工作區，供 completion-evidence-guard 認定 Bash 改檔，也負責記錄驗證收據供 push-receipt-guard 使用，由 test_bash_write_tracker.sh、test_push_receipt_guard.sh 與 completion-evidence-guard 的測試覆蓋"
   },
   {
    "id": "HK-034",

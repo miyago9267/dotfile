@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""PreToolUse / PostToolUse(Bash) 記錄器：不解析指令，只比對 Bash 前後 git 工作區的實際變化。
+"""PreToolUse / PostToolUse / PostToolUseFailure(Bash) 記錄器：不解析指令，只比對 Bash 前後 git 工作區的實際變化。
 
-用法：bash-write-tracker.py pre|post|edit（stdin 為 hook JSON）。
+用法：bash-write-tracker.py pre|post|fail|edit（stdin 為 hook JSON）。
 pre：記下 `git status` 列出的每個路徑與內容 sha1 到 <state>/<session_id>/<tool_use_id>.json。
 post：重算後找出內容有變的路徑，附加一行 {tool_use_id, repo, paths, agent, t0, t1} 到
 <state>/<session_id>/writes.jsonl，completion-evidence-guard 讀它來認定「Bash 改過檔」。
+fail（PostToolUseFailure，指令失敗）：改檔比對與 post 相同，但一律不寫驗證收據。使用者取消執行中的指令時
+兩個事件都不觸發，不會有紀錄。
+背景執行（run_in_background，或前景逾時後轉入背景）走 PostToolUse，tool_response 帶 backgroundTaskId，觸發時指令
+還沒結束、成敗未知，所以 post 不寫收據；要取得收據須在前景重跑驗證。改檔只比對到觸發當下，之後才改的檔不會被記錄。
 edit（PostToolUse Edit 類）：把 {agent, path, t} 記進 edits.jsonl。並行時 post 會扣掉同一時間窗內
 其他 agent（agent_id 不同，沒有 agent_id 視為 main）用 Edit 類工具改的路徑，避免算到這次 Bash 頭上；
 其他 agent 的 Bash 時間窗重疊則由 guard 讀取時扣除。
 驗證收據：pre 時若指令在指令位置執行驗證（completion-evidence-guard 的 verify_offset，用 importlib 載入；
 heredoc 與引號內只是提到不算），
 用暫存 index（複製真 index、`git add -A`、`git write-tree`）算出工作區 tree 存進 pre 檔（verify_tree、
-receipt、command）；post（只在指令成功時觸發）讀到後附加 {tree, t, cmd} 到收據檔，路徑由
+receipt、command）；post（指令成功或轉入背景時觸發，後者不寫）讀到後附加 {tree, t, cmd} 到收據檔，路徑由
 push-receipt-guard.py 的 receipt_file 決定（RECEIPT_STATE 可覆寫），push-receipt-guard 讀它放行推送。
 算 tree 失敗不影響原本的 snapshot 記錄；反過來 git status 逾時也不影響收據（pre 檔照寫、post 先寫收據再做 snapshot）。
 state 預設 ~/.claude/state/bash-write，可用 BASH_WRITE_STATE 覆寫。
@@ -129,7 +133,7 @@ def main() -> None:
     payload = json.load(sys.stdin)
     session = str(payload.get("session_id") or "")
     cwd = payload.get("cwd") or os.getcwd()
-    if mode not in ("pre", "post", "edit") or not session or "/" in session:
+    if mode not in ("pre", "post", "fail", "edit") or not session or "/" in session:
         return
     agent = str(payload.get("agent_id") or "main")
     tool_use = str(payload.get("tool_use_id") or "single")
@@ -159,7 +163,9 @@ def main() -> None:
     with open(pre_file, encoding="utf-8") as fh:
         before = json.load(fh)
     os.remove(pre_file)
-    if before.get("verify_tree") and before.get("receipt"):
+    response = payload.get("tool_response")
+    background = isinstance(response, dict) and bool(response.get("backgroundTaskId"))
+    if mode == "post" and not background and before.get("verify_tree") and before.get("receipt"):
         try:
             os.makedirs(os.path.dirname(before["receipt"]), exist_ok=True)
             with open(before["receipt"], "a", encoding="utf-8") as fh:

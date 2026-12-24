@@ -256,5 +256,25 @@ ev stop r7c x7c shoal:executor "$T/fw3.jsonl"; main_tr m7c t7c x7c
 expect r7_failed_nowrite_verified true "$(recs r7c '.done.x7c.verified')"
 expect r7_failed_nowrite_main allow "$(stopgate r7c m7c)"
 
+# --- 串接：真實 tracker 輸出 → child 摘要 → main 收尾 ---
+R="$T/chain"; mkdir -p "$R"; git -C "$R" init -q; printf 'a\n' > "$R/a.py"; printf 'a\n' > "$R/b.py"
+git -C "$R" add a.py b.py; git -C "$R" -c user.name=t -c user.email=t@t commit -qm base
+trk() { # mode session agent_id tool_use_id command
+  python3 -c 'import json,sys; a=sys.argv; print(json.dumps({"session_id":a[2],"agent_id":a[3],"tool_use_id":a[4],"cwd":a[6],"tool_input":{"command":a[5]}}))' "$@" "$R" | RECEIPT_STATE="$T/receipts" python3 "$HD/bash-write-tracker.py" "$1"
+}
+chain() { # session 結尾模式(post|fail)：改 a.py → 測試通過 → 驗證指令同時改 b.py
+  printf 'edit %s\n' "$1" >> "$R/a.py"
+  trk pre "$1" ch c1 "pytest tests/test_a.py"; trk post "$1" ch c1 "pytest tests/test_a.py"
+  trk pre "$1" ch c2 "$CMD"; printf 'edit %s\n' "$1" >> "$R/b.py"; trk "$2" "$1" ch c2 "$CMD"
+}
+child ch1 "E:$R/a.py" "B:pytest tests/test_a.py" "F:$CMD"
+chain r8a fail; ev stop r8a ch shoal:executor "$T/ch1.jsonl"; main_tr m8a t8a ch
+expect r8_chain_failed_unverified false "$(recs r8a '.done.ch.verified')"
+expect r8_chain_failed_listed true "$(recs r8a '.done.ch.wrote|any(contains("b.py"))')"
+expect r8_chain_failed_main block "$(stopgate r8a m8a)"
+child ch2 "E:$R/a.py" "B:pytest tests/test_a.py" "B:$CMD"
+chain r8b post; ev stop r8b ch shoal:executor "$T/ch2.jsonl"; main_tr m8b t8b ch
+expect r8_chain_ok_main allow "$(stopgate r8b m8b)"
+
 [ $fail = 0 ] && echo "PASS test_dispatch_state"
 exit $fail
