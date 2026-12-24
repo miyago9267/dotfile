@@ -125,6 +125,22 @@ stage config/ai/claude/settings.json '{"a": 1}'; run_hook
 check good_json_passes '[ $rc = 0 ]' "[ ! -s '$MARK' ]"
 reset
 
+# 5a. 快速檢查（寫死路徑、audit、settings.json）全部跑完再一起擋，耗時的測試不跑
+export DOTFILE_HOOK_AUDIT_CMD="$T/stub audit" DOTFILE_HOOK_MUTATION_CMD="$T/stub mutation"
+stage config/ai/claude/hooks/foo.sh 'path /Users/someone/x'; stage script/utils/agent-secret
+stage config/ai/claude/settings.json '{ not json'; FAKE_RC=1 run_hook
+check fast_checks_first '[ $rc = 1 ]' "[ \"\$(cat '$MARK')\" = audit ]" "grep -q '寫死的機器路徑' '$T/err'" \
+  "grep -q 'FAIL rules audit' '$T/err'" "grep -q 'FAIL settings.json' '$T/err'"
+reset
+
+# 5b. run-all 失敗時略過 mutation gate 並說明，agent-secret 照跑
+stage config/ai/claude/hooks/foo.sh; stage script/utils/agent-secret
+export DOTFILE_HOOK_AUDIT_CMD=true; FAKE_RC=1 run_hook
+check claude_failure_skips_mutation '[ $rc = 1 ]' "[ \"\$(sort '$MARK' | tr '\n' ' ')\" = 'claude secret ' ]" \
+  "grep -q '略過 mutation gate' '$T/err'"
+reset
+export DOTFILE_HOOK_MUTATION_CMD=true
+
 # 6. 缺 jq 時放行並提示（PATH 只含 git 與基本工具，不含 jq）
 # 用 wrapper 而非 symlink：Git Bash 的 ln 會複製 exe，離開原目錄就載不到 DLL
 mkdir -p "$T/nojq"
