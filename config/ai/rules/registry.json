@@ -1511,13 +1511,6 @@
    "origin": "compact 後規則遺失"
   },
   {
-   "id": "HK-017",
-   "path": "config/ai/claude/hooks/subagent-stop-reminder.sh",
-   "layer": "reminder",
-   "test": null,
-   "origin": "subagent 回報格式走樣"
-  },
-  {
    "id": "HK-018",
    "path": "config/ai/claude/hooks/task-completed-reminder.sh",
    "layer": "reminder",
@@ -1530,13 +1523,6 @@
    "layer": "reminder",
    "test": null,
    "origin": "push 後忘了追 CI"
-  },
-  {
-   "id": "HK-020",
-   "path": "config/ai/claude/hooks/suggest-compact.sh",
-   "layer": "reminder",
-   "test": null,
-   "origin": "長 session 沒壓縮上下文"
   },
   {
    "id": "HK-021",
@@ -1600,20 +1586,6 @@
    "layer": "structure",
    "test": null,
    "origin": "改檔後格式不一致"
-  },
-  {
-   "id": "HK-030",
-   "path": "config/ai/claude/hooks/jev-compaction-shadow.sh",
-   "layer": "structure",
-   "test": null,
-   "origin": "Jev 影子紀錄（觀測用，不影響行為）"
-  },
-  {
-   "id": "HK-031",
-   "path": "config/ai/claude/hooks/jev-context-shadow.sh",
-   "layer": "structure",
-   "test": null,
-   "origin": "Jev 影子紀錄（觀測用，不影響行為）"
   },
   {
    "id": "HK-032",

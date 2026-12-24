@@ -3,7 +3,7 @@ id: spec-hook-automation-rationalization
 title: Claude Hook Automation Rationalization
 status: draft
 created: 2026-05-12
-updated: 2026-05-12
+updated: 2026-12-24
 author: Codex
 tags: [claude, hooks, skills, automation]
 priority: medium
@@ -32,7 +32,7 @@ priority: medium
 - **R1**: When a Claude behavior can be triggered by a clear runtime event and decided with short deterministic logic, the system shall classify it into the hook line
 - **R2**: When a Claude behavior requires task understanding, multi-step reasoning, or user-facing branching, the system shall keep it in the skill or command line
 - **R3**: When hook automation is introduced, the implementation shall keep the hook logic small, explicit, and side-effect-light
-- **R4**: When the first batch is implemented, the system shall wire `strategic-compact` into Claude `PreToolUse` for `Edit|Write`
+- **R4**: When the first batch is implemented, the system shall wire `strategic-compact` into Claude `PreToolUse` for `Edit|Write`（2026-12-24 移除，見 ADR-3）
 - **R5**: When the first batch is implemented, the system shall deny `git add .` and `git add -A` style staging via a `PreToolUse/Bash` hook and tell the agent to stage explicit paths
 - **R6**: When the first batch is implemented, the system shall deny obvious AI attribution commit message patterns via a `PreToolUse/Bash` hook
 - **R7**: While hook logic remains intentionally narrow, the system shall keep `repo-status` and `project-map` on the conservative line instead of auto-running them as hooks in this batch
@@ -91,7 +91,7 @@ priority: medium
 
 #### Hook 線
 
-- `strategic-compact`
+- `strategic-compact`（2026-12-24 移除，見 ADR-3）
 - `git-workflow` 的 `git add` 明確路徑規則
 - `no-ai-attribution` 的明顯 commit message 違規攔截
 
@@ -116,12 +116,17 @@ priority: medium
 - 決策：本批不把它們改成 `SessionStart` hook
 - 原因：兩者都會增加 context 或外部狀態依賴，值得保留第二條線慢慢驗證
 
+### ADR-3: 移除 `strategic-compact` hook（2026-12-24）
+
+- 決策：移除 `suggest-compact.sh` 的 `PreToolUse` 註冊、registry HK-020 與腳本，R4 不再適用
+- 原因：清理沒有實際作用的 hook；`plugins/monika-claude` 的副本保留
+
 ## Phase 計畫
 
 ### Phase 1: 分類與最小 hook 接線
 
 - 建立雙軌分類 spec
-- 接上 `strategic-compact`
+- 接上 `strategic-compact`（2026-12-24 移除，見 ADR-3）
 - 新增 `git add` guard hook
 - 新增 commit attribution guard hook
 
@@ -135,5 +140,4 @@ priority: medium
 | 風險 | 影響 | 緩解 |
 |------|------|------|
 | hook 誤判造成不必要攔截 | medium | 第一批只抓明顯 pattern，訊息明確可修正 |
-| `strategic-compact` 太常提醒 | low | 沿用既有 threshold 與 interval，不新增更激進提醒 |
 | commit message 攔截不完整 | low | 明確承認第一批只抓 obvious patterns，保留 skill 規則作第二層 |

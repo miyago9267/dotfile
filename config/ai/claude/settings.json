@@ -6,6 +6,7 @@
     "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "3",
     "CLAUDE_CODE_THISTLE_GREBE": "counter_steer",
     "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1",
+    "READ_GUARD_MAX_LINES": "1000",
     "PYTHONUTF8": "1",
     "STINGRAY": "1",
     "STINGRAY_SHAPE3": "1"
@@ -124,16 +125,6 @@
         ]
       },
       {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ~/dotfile/config/ai/claude/hooks/suggest-compact.sh",
-            "timeout": 3
-          }
-        ]
-      },
-      {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           {
@@ -144,16 +135,6 @@
           {
             "type": "command",
             "command": "python3 ~/dotfile/config/ai/claude/hooks/hook-compile-guard.py",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ~/dotfile/config/ai/claude/hooks/jev-compaction-shadow.sh",
             "timeout": 5
           }
         ]
@@ -293,11 +274,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ~/dotfile/config/ai/claude/hooks/subagent-stop-reminder.sh",
-            "timeout": 3
-          },
-          {
-            "type": "command",
             "command": "python3 ~/dotfile/config/ai/claude/hooks/stop-gate.py",
             "timeout": 8
           },
@@ -384,15 +360,6 @@
             "type": "command",
             "command": "python3 ~/dotfile/config/ai/claude/hooks/stop-gate.py",
             "timeout": 8
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ~/dotfile/config/ai/claude/hooks/jev-context-shadow.sh",
-            "timeout": 5
           }
         ]
       },

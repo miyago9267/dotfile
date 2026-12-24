@@ -17,11 +17,16 @@ agent 安裝、設定、驗證與停用流程見 [INSTALL.md](INSTALL.md)。
 
 ## Context retention Stop shadow
 
-Claude 的 Stop hook 會把當輪最後一則 assistant 回覆當成單一 candidate，
+這個 Stop hook 目前沒有註冊。做實驗時先掛回 hook：在
+`config/ai/claude/settings.json` 的 `Stop` 加入
+`bash ~/dotfile/config/ai/claude/hooks/jev-context-shadow.sh`（timeout 5），並在
+`config/ai/rules/registry.json` 補上對應條目，再設 `JEV_CONTEXT_SHADOW=1`；做完就移除。
+
+掛上後，Claude 的 Stop hook 會把當輪最後一則 assistant 回覆當成單一 candidate，
 用 Jev `noul` 評估它是否含有續作線索。這只評估單輪回覆，不會讀取整份
 transcript 或逐段選 context。
 
-Hook 預設不呼叫 Jev。明確 opt-in 的 Claude session 設定
+Hook 掛上後預設仍不呼叫 Jev。明確 opt-in 的 Claude session 設定
 `JEV_CONTEXT_SHADOW=1` 後，且 hook process 已取得 `TYPESAFE_API_KEY`，才會
 將遮罩後、最多 2400 bytes 的最後一則 assistant 回覆送至
 `https://api.typesafe.ai/v1/systemone`。Hook 不讀取 transcript、secret store，
@@ -49,6 +54,8 @@ secret 後執行 `sec reload`，再開新 Terminal 套用。
 這是目前實際的 zsh 行為：整份 secrets bundle 會載入每個互動式 zsh；它比
 `docs/specs/secrets-management/SPEC.md` 描述的按需載入更廣。由 GUI 啟動的 Claude
 不一定會繼承 zsh 環境。
+
+先依上面的步驟掛回 hook，再啟動：
 
 ```sh
 JEV_CONTEXT_SHADOW=1 claude
@@ -140,7 +147,7 @@ R1。放行用 prompt 內的 `#direct`（單一回合）或環境變數 `SHOAL_G
 
 | Runtime | jev-browser | Reticle | compaction |
 | --- | --- | --- | --- |
-| Claude | MCP | MCP | 既有 hooks；Jev shadow only |
+| Claude | MCP | MCP | 既有 hooks；context shadow 需手動掛回 |
 | Codex | MCP | MCP | 內部 metadata shadow；可選第三方 checkpoint plugin |
 | AGY | MCP | MCP | 既有 hooks；Jev shadow only |
 | Pi | CLI/library skill | CLI/library skill | extension 後續接入 |

@@ -10,12 +10,11 @@ created: 2026-05-12
 
 ## 驗收條件 (EARS)
 
-### R4: When the first batch is implemented, the system shall wire `strategic-compact` into Claude `PreToolUse` for `Edit|Write`
+### R4: 已移除（2026-12-24）
 
-- **When**: Claude 執行 `Edit` 或 `Write`
-- **Shall**: 會呼叫 `suggest-compact.sh`
+- **Shall**: `settings.json` 不再註冊 `suggest-compact.sh`，見 SPEC 的 ADR-3
 - **驗證方式**: 檢查 `settings.json` 的 `PreToolUse` 設定
-- **狀態**: [ ] 未驗證 / [x] 通過
+- **狀態**: [x] 通過
 
 ### R5: When the first batch is implemented, the system shall deny `git add .` and `git add -A` style staging via a `PreToolUse/Bash` hook and tell the agent to stage explicit paths
 
@@ -37,7 +36,7 @@ created: 2026-05-12
 
 | # | 測試 | 預期結果 | 狀態 |
 |---|------|----------|------|
-| 1 | 檢查 `settings.json` 有 `Edit|Write` 的 `strategic-compact` hook | 設定存在 | [x] |
+| 1 | 檢查 `settings.json` 沒有 `suggest-compact.sh` hook | 設定不存在 | [x] |
 | 2 | `git add src/main.ts` | hook 不攔截 | [x] |
 | 3 | `git commit -m "fix(api): adjust timeout"` | hook 不攔截 | [x] |
 
