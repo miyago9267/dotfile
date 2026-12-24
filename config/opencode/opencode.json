@@ -175,6 +175,7 @@
   "instructions": [
     "~/.config/miyago-agent/AGENTS.md",
     "~/.config/miyago-agent/personal-model/PROFILE.md",
+    "~/.config/miyago-agent/PERSONA.md",
     "AGENTS.md"
   ],
   "permission": {

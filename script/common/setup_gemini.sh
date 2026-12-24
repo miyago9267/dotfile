@@ -9,9 +9,7 @@ DOTFILE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GEMINI_SRC="$DOTFILE_DIR/config/ai/gemini"
 GEMINI_DST="$HOME/.gemini"
 SHARED_RULES_SRC="$DOTFILE_DIR/config/ai/AGENTS.md"
-PERSONAL_MODEL_SRC="${PERSONAL_MODEL_SRC:-$DOTFILE_DIR/config/ai/personal-model/PROFILE.md}"
-ACTIVE_RULES_DIR="$DOTFILE_DIR/config/ai/generated/gemini"
-ACTIVE_RULES_SRC="$ACTIVE_RULES_DIR/GEMINI.md"
+ACTIVE_RULES_SRC="$DOTFILE_DIR/config/ai/generated/gemini/GEMINI.md"
 SHARED_SKILL_SRC="$DOTFILE_DIR/config/ai/shared/skills"
 GEMINI_SKILL_SRC="$DOTFILE_DIR/config/ai/gemini/skills"
 CLAUDE_SKILL_SRC="$DOTFILE_DIR/config/ai/claude/skills"
@@ -116,37 +114,11 @@ should_install_gemini_skill() {
   esac
 }
 
-compose_active_rules() {
-  mkdir -p "$ACTIVE_RULES_DIR"
-  local tmp_file="$ACTIVE_RULES_SRC.tmp.$$"
-  {
-    cat "$SHARED_RULES_SRC"
-    printf '\n\n<!-- miyago-personal-model:begin -->\n\n'
-    if [ -f "$PERSONAL_MODEL_SRC" ]; then
-      awk 'NR == 1 && $0 == "---" { frontmatter = 1; next } frontmatter && $0 == "---" { frontmatter = 0; next } !frontmatter { print }' "$PERSONAL_MODEL_SRC"
-    else
-      printf '%s\n' 'Personal Model unavailable; use shared contract only.' >&2
-    fi
-    printf '\n<!-- miyago-personal-model:end -->\n\n'
-    printf '%s\n\n' '<!-- runtime-adapter:begin -->'
-    cat "$GEMINI_SRC/GEMINI.md"
-    printf '\n%s\n' '<!-- runtime-adapter:end -->'
-    if [ -f "$SHOAL_AGY_SRC/rules/shoal-agy.md" ]; then
-      printf '\n'
-      cat "$SHOAL_AGY_SRC/rules/shoal-agy.md"
-    else
-      # 本機沒有 shoal 時沿用已產生檔 adapter 結尾之後的區塊，避免同步時洗掉（與 Personal Model 同策略）
-      awk 'kept { print } /<!-- runtime-adapter:end -->/ { kept = 1 }' "$ACTIVE_RULES_SRC" 2>/dev/null
-    fi
-  } > "$tmp_file"
-  mv "$tmp_file" "$ACTIVE_RULES_SRC"
-}
-
 printf "${Y}=== Gemini CLI 設定 Symlink ===${N}\n"
 
 mkdir -p "$GEMINI_DST" "$GEMINI_DST/skills" "$AGY_SKILL_DST" "$AGY_AGENT_DST" "$(dirname "$AGY_SETTINGS_DST")" "$(dirname "$GEMINI_HOOKS_DST")" "$SHOAL_CONFIG_DIR"
 
-compose_active_rules
+bash "$DOTFILE_DIR/script/common/compose_agent_rules.sh" gemini
 link_item "$ACTIVE_RULES_SRC" "$GEMINI_DST/GEMINI.md" "GEMINI.md"
 link_item "$SHARED_RULES_SRC" "$GEMINI_DST/AGENTS.shared.md" "shared agent contract"
 link_item "$GEMINI_POLICIES_SRC" "$GEMINI_DST/policies" "policies"

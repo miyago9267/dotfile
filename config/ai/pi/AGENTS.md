@@ -1,6 +1,6 @@
 # Pi Runtime Adapter -- Miyago
 
-> 共用身份、溝通、truthfulness、安全與一般 engineering rules 來自
+> 共用 persona 介面、溝通、truthfulness、安全與一般 engineering rules 來自
 > `config/ai/AGENTS.md`。這份檔案只放 Pi-specific 內容。
 
 ## Runtime role
@@ -8,9 +8,9 @@
 - Pi 是輕量的 terminal coding harness，使用內建 `read`、`write`、`edit`、`bash`
   與 Agent Skills 完成工作。
 - 啟用中的 `AGENTS.md` 由 `script/common/setup_pi.sh` 生成，來源順序是 shared
-  contract、personal model、這份 adapter。
+  contract、personal model、persona、這份 adapter。
 - 只載入 `config/ai/shared/skills/` 的 shared-core skills。Claude、Codex、Gemini
-  的 native workflows、hooks、MCP 與 role routing 不會因為共用 identity 自動生效。
+  的 native workflows、hooks、MCP 與 role routing 不會因為共用契約自動生效。
 - Pi 使用目前使用者的本機權限，沒有內建 sandbox。project-local `.pi/` resources
   仍須符合 shared contract 的 scope、authority 與 safety boundary。
 

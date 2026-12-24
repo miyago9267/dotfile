@@ -5,7 +5,6 @@ context-prompt-discipline
 diagnose
 git-workflow
 human-voice
-no-ai-attribution
 path-aware
 prototype
 safe-ops

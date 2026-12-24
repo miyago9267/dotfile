@@ -12,6 +12,8 @@ created: 2026-09-15
 
 ### R1-R2: Canonical identity and aliases
 
+> 2026-12-24 起由 `docs/specs/vendor-personas/SPEC.md` 的 R1、R2 取代，以下保留作歷史。
+
 - **When**: 讀取 shared contract、entry metadata 與 runtime bindings
 - **Shall**: 看到 Astra 為 canonical identity，且舊名稱只出現在 compatibility
   alias 或既有 ID binding

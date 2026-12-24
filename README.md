@@ -52,10 +52,11 @@ bash script/common/setup_astra.sh
 各 runtime 的規則由 setup 合成到 `config/ai/generated/<runtime>/`，來源依序是：
 
 1. `config/ai/AGENTS.md`：共用契約。
-2. Personal Model：`~/Project/AI/agent-workspace/personal-model/PROFILE.md`，不在本 repo，可用 `PERSONAL_MODEL_SRC` 指定其他路徑。本機沒有這個檔案時，setup 會沿用已產生檔裡的 Personal Model 區塊，不會清掉。
-3. 各 runtime 的 adapter，例如 `config/ai/claude/AGENTS.md`。
+2. Personal Model：`config/ai/personal-model/PROFILE.md`，可用 `PERSONAL_MODEL_SRC` 指定其他路徑。
+3. Persona：`config/ai/personas/<名稱>.md`，每個 runtime 恰好一個，綁定記在 `config/ai/runtime-bindings.yaml` 的 `persona_bindings`。
+4. 各 runtime 的 adapter，例如 `config/ai/claude/AGENTS.md`。
 
-改了上面任何一個來源，就重跑對應的 setup，並把 `config/ai/generated/` 一起 commit。
+改了上面任何一個來源，就用 `bash script/common/compose_agent_rules.sh <runtime>` 重新合成，並把 `config/ai/generated/` 一起 commit。
 
 ### Claude Code plugins 與主題
 

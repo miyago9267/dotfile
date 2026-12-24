@@ -3,7 +3,6 @@ name: ask-discipline
 description: "當我準備向 Miyago 提問但答案可能已在 repo、spec 或 runtime context 時，先縮小問題並只保留真正改變執行的 blocker。"
 when_to_use: "完成最小 local check 後仍有會改變產品意圖、權限、風險或 user-owned input 的問題時。"
 tags: [ask, decision, blocker, autonomy]
-effort: low
 shell: none
 runtime-scope: shared-core
 alwaysApply: false
@@ -12,7 +11,7 @@ user-invocable: true
 
 # Ask Discipline
 
-這個 skill 只處理「是否真的需要問」。shared contract 與 `safe-ops` 仍是安全、完成宣告與權限邊界的
+這個 skill 只處理「是否真的需要問」。shared contract 與 `hooks/destructive-guard.sh` 仍是安全、完成宣告與權限邊界的
 唯一來源。
 
 ## 提問前

@@ -17,6 +17,7 @@ BULLETS = {
     "config/ai/claude/AGENTS.md": ["規則三"],
     "config/ai/memories/MEMORY.md": ["規則四"],
     "config/ai/personal-model/PROFILE.md": ["規則五"],
+    "config/ai/personas/claude.md": ["規則六"],
 }
 H = "config/ai/claude/hooks/"
 
@@ -29,7 +30,7 @@ def write(root, rel, body):
 
 
 def build(root):
-    """綠案例：5 條規則（一條 block）、一個 block hook，全部登記齊全。"""
+    """綠案例：6 條規則（一條 block）、一個 block hook，全部登記齊全。"""
     rules, total, n = [], 0, 0
     for rel, items in BULLETS.items():
         body = "# t\n\n" + "".join(f"- {b}\n" for b in items)

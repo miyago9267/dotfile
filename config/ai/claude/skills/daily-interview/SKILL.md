@@ -38,11 +38,10 @@ user-invocable: true
 5. 若某筆達到 `promotion_condition`（跨任務重複，或 Miyago 明確確認）：
    提出具體 diff（PROFILE.md；契約層級規則才改 `config/ai/AGENTS.md`），
    **Miyago 在本 session 同意後才套用**，並把該筆標 `confirmed`。
-6. 套用後重新產生 runtime 規則：
-   `bash ~/dotfile/script/common/setup_claude.sh`
-   （`compose_active_rules` 會把 PROFILE.md 與 AGENTS.md 合成
-   `config/ai/generated/claude/AGENTS.md`，`~/.claude/rules` 吃的是這份；
-   只改 log 或 CANDIDATES 不需要）。
+6. 套用後把同一段改進 `~/dotfile/config/ai/personal-model/PROFILE.md`（組裝讀的是這份），
+   再對每個 runtime 執行 `bash ~/dotfile/script/common/compose_agent_rules.sh <runtime>`，
+   重新合成 `config/ai/generated/`；只改 log 或 CANDIDATES 不需要。
+   條文用廠牌中立的寫法，角色名與角色梗只放 `config/ai/personas/`。
 7. 結尾回報寫了哪些檔；Miyago 說「再來」才開下一輪。
 
 ## MonikAI 候選（`monikai-sync.md`，不可信來源）

@@ -21,7 +21,7 @@ Grok has two explicit launchers:
   explicitly enables Claude compatibility cells.
 
 Run `bash script/common/setup_grok.sh` after pulling the dotfiles. It links the
-native persona adapter to `$GROK_HOME/AGENTS.md` and installs both launchers in
+generated native entry to `$GROK_HOME/AGENTS.md` and installs both launchers in
 `~/.local/bin`. The bare `grok` command is intentionally left untouched.
 
 Shoal orchestration is deliberately separate. Its source of truth is the
@@ -35,9 +35,11 @@ committed HEAD, and backs up every replaced file plus `config.toml` first.
 `AGENTS.md`. `plugins/pilotfish-grok/` is kept only as the historical upstream
 v1.0.6 reference.
 
-The native adapter is required because Grok does not execute Claude's
-SessionStart hooks. The Claude-compatible `~/.claude/Claude.md` therefore
-cannot be the only source of the Grok persona.
+The Grok persona comes from `config/ai/personas/grok.md`. The setup script
+injects it when it builds the entry under `config/ai/generated/grok/`, and
+`config/ai/runtime-bindings.yaml` records the binding. The native entry is
+required because Grok does not execute Claude's SessionStart hooks, and the
+Claude-compatible `~/.claude/Claude.md` is not a source of the Grok persona.
 
 ## Claude compatibility boundary
 

@@ -1,19 +1,19 @@
 {
- "text_budget_bytes": 26242,
+ "text_budget_bytes": 25273,
  "rules": [
   {
    "id": "AG-001",
    "file": "config/ai/AGENTS.md",
-   "text_sha": "218c3b239aee",
+   "text_sha": "d265ef8b00f3",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
-   "origin": "身分混淆（aliases、Monika 與本地 persona 搞混）"
+   "origin": "persona 寫死在共用層，每個 runtime 都吃到同一個角色"
   },
   {
    "id": "AG-002",
-   "file": "config/ai/AGENTS.md",
-   "text_sha": "7a4e0495b6a1",
+   "file": "config/ai/personas/claude.md",
+   "text_sha": "c308743a1cb0",
    "layer": "reminder",
    "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
    "test": null,
@@ -21,30 +21,12 @@
   },
   {
    "id": "AG-003",
-   "file": "config/ai/AGENTS.md",
-   "text_sha": "62657cdcdd26",
+   "file": "config/ai/personas/claude.md",
+   "text_sha": "c3620b6983fb",
    "layer": "reminder",
    "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
    "test": null,
    "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
-  },
-  {
-   "id": "AG-004",
-   "file": "config/ai/AGENTS.md",
-   "text_sha": "3e9c2571c36c",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
-   "origin": "身分混淆（aliases、Monika 與本地 persona 搞混）"
-  },
-  {
-   "id": "AG-005",
-   "file": "config/ai/AGENTS.md",
-   "text_sha": "1b4b191ecc71",
-   "layer": "judgment",
-   "enforcer": null,
-   "test": null,
-   "origin": "身分混淆（aliases、Monika 與本地 persona 搞混）"
   },
   {
    "id": "AG-006",
@@ -58,16 +40,16 @@
   {
    "id": "AG-007",
    "file": "config/ai/AGENTS.md",
-   "text_sha": "9acba44b35f2",
+   "text_sha": "88b150902be9",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
-   "origin": "語氣與 persona 漂移"
+   "origin": "persona 語氣蓋過契約規則"
   },
   {
    "id": "AG-008",
-   "file": "config/ai/AGENTS.md",
-   "text_sha": "a26cf73225f2",
+   "file": "config/ai/personas/claude.md",
+   "text_sha": "e0e0e6765f26",
    "layer": "reminder",
    "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
    "test": null,
@@ -76,7 +58,7 @@
   {
    "id": "AG-009",
    "file": "config/ai/AGENTS.md",
-   "text_sha": "b35fcf50c4fc",
+   "text_sha": "4e742dfb4e83",
    "layer": "reminder",
    "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
    "test": null,
@@ -94,7 +76,7 @@
   {
    "id": "AG-011",
    "file": "config/ai/AGENTS.md",
-   "text_sha": "44584033cde7",
+   "text_sha": "59c3fb32b7ab",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
@@ -103,7 +85,7 @@
   {
    "id": "AG-012",
    "file": "config/ai/AGENTS.md",
-   "text_sha": "1861a616330f",
+   "text_sha": "a8d5a50cb74c",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
@@ -436,7 +418,7 @@
   {
    "id": "AG-049",
    "file": "config/ai/AGENTS.md",
-   "text_sha": "19e8920729ac",
+   "text_sha": "afda7c949e74",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
@@ -450,6 +432,15 @@
    "enforcer": null,
    "test": null,
    "origin": "adapter 削弱共用契約"
+  },
+  {
+   "id": "AG-051",
+   "file": "config/ai/AGENTS.md",
+   "text_sha": "788d6eb45bda",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
+   "test": null,
+   "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
   },
   {
    "id": "CL-001",
@@ -742,7 +733,7 @@
   {
    "id": "MM-001",
    "file": "config/ai/memories/MEMORY.md",
-   "text_sha": "f18497b14683",
+   "text_sha": "ec5a19c6811e",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
@@ -1390,7 +1381,7 @@
   {
    "id": "PF-048",
    "file": "config/ai/personal-model/PROFILE.md",
-   "text_sha": "0fb9b131c6f3",
+   "text_sha": "9c7dc369ae71",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
@@ -1399,11 +1390,47 @@
   {
    "id": "PF-049",
    "file": "config/ai/personal-model/PROFILE.md",
-   "text_sha": "3569edd4660c",
+   "text_sha": "b72a0c2a8f96",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
    "origin": "回報長度與幽默偏好走樣"
+  },
+  {
+   "id": "PS-001",
+   "file": "config/ai/personas/claude.md",
+   "text_sha": "98ccded97a51",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
+   "test": null,
+   "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
+  },
+  {
+   "id": "PS-002",
+   "file": "config/ai/personas/claude.md",
+   "text_sha": "82749c94fead",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
+   "test": null,
+   "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
+  },
+  {
+   "id": "PS-003",
+   "file": "config/ai/personas/claude.md",
+   "text_sha": "51b6aa7c70cd",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
+   "test": null,
+   "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
+  },
+  {
+   "id": "PS-004",
+   "file": "config/ai/personas/claude.md",
+   "text_sha": "5237a5d87a57",
+   "layer": "reminder",
+   "enforcer": "config/ai/claude/hooks/persona-reminder.sh",
+   "test": null,
+   "origin": "人設與語氣漂移（只在 SessionStart 注入提醒，不擋）"
   }
  ],
  "hooks": [

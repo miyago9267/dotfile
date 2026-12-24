@@ -2,12 +2,9 @@
 set -euo pipefail
 
 DOTFILE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SHARED_RULES_SRC="$DOTFILE_DIR/config/ai/AGENTS.md"
 ASTRA_SRC="$DOTFILE_DIR/config/ai/astra"
 CODEX_SRC="$DOTFILE_DIR/config/ai/codex"
-PERSONAL_MODEL_SRC="${PERSONAL_MODEL_SRC:-$DOTFILE_DIR/config/ai/personal-model/PROFILE.md}"
-ACTIVE_RULES_DIR="$DOTFILE_DIR/config/ai/generated/astra"
-ACTIVE_RULES_SRC="$ACTIVE_RULES_DIR/AGENTS.md"
+ACTIVE_RULES_SRC="$DOTFILE_DIR/config/ai/generated/astra/AGENTS.md"
 ALLOWLIST_FILE="$ASTRA_SRC/skills-allowlist.txt"
 ASTRA_TARGET_ROOT="${ASTRA_TARGET_ROOT:-}"
 
@@ -46,29 +43,6 @@ link_managed() {
   ln -s "$src" "$dst"
 }
 
-compose_active_rules() {
-  local tmp_file="$ACTIVE_RULES_SRC.tmp.$$"
-
-  mkdir -p "$ACTIVE_RULES_DIR"
-  {
-    cat "$SHARED_RULES_SRC"
-    printf '\n\n<!-- miyago-personal-model:begin -->\n\n'
-    if [ -f "$PERSONAL_MODEL_SRC" ]; then
-      awk 'NR == 1 && $0 == "---" { frontmatter = 1; next } frontmatter && $0 == "---" { frontmatter = 0; next } !frontmatter { print }' "$PERSONAL_MODEL_SRC"
-    else
-      printf '%s\n' 'Personal Model unavailable; use shared contract only.' >&2
-    fi
-    printf '\n<!-- miyago-personal-model:end -->\n\n'
-    printf '%s\n\n' '<!-- runtime-adapter:begin -->'
-    cat "$CODEX_SRC/AGENTS.md"
-    printf '\n%s\n\n' '<!-- runtime-adapter:end -->'
-    printf '%s\n\n' '<!-- astra-adapter:begin -->'
-    cat "$ASTRA_SRC/AGENTS.md"
-    printf '\n%s\n' '<!-- astra-adapter:end -->'
-  } > "$tmp_file"
-  mv "$tmp_file" "$ACTIVE_RULES_SRC"
-}
-
 sync_target() {
   local name
   local source_dir
@@ -84,9 +58,8 @@ sync_target() {
   done < "$ALLOWLIST_FILE"
 }
 
-compose_active_rules
+bash "$DOTFILE_DIR/script/common/compose_agent_rules.sh" astra
 sync_target
-printf '%s\n' "generated: $ACTIVE_RULES_SRC"
 if [ -n "$ASTRA_TARGET_ROOT" ]; then
   printf '%s\n' "linked: $ASTRA_TARGET_ROOT"
 fi

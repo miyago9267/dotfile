@@ -35,6 +35,12 @@ compose_agents() {
   {
     cat "${ROOT_DIR}/config/ai/AGENTS.md"
     echo ""
+    echo "<!-- persona:begin -->"
+    echo ""
+    cat "$(bash "${ROOT_DIR}/script/common/compose_agent_rules.sh" --persona-path codex)"
+    echo ""
+    echo "<!-- persona:end -->"
+    echo ""
     echo "---"
     echo ""
     cat "${ROOT_DIR}/config/ai/codex/AGENTS.md"
@@ -89,7 +95,7 @@ Codex plugin artifact for Miyago's Monika workflow.
 
 ## Includes
 
-- composed `AGENTS.md` template from shared contract + Codex adapter
+- composed `AGENTS.md` template from shared contract + Codex persona + Codex adapter
 - spec templates for `docs/specs/_templates/`
 - curated workflow skills for Codex
 - helper scripts to export or initialize project rules

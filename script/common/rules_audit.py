@@ -28,6 +28,7 @@ RESIDENT = [
     "config/ai/claude/AGENTS.md",
     "config/ai/memories/MEMORY.md",
     "config/ai/personal-model/PROFILE.md",
+    "config/ai/personas/claude.md",
 ]
 REGISTRY = "config/ai/rules/registry.json"
 SETTINGS = "config/ai/claude/settings.json"
@@ -217,7 +218,7 @@ def audit(root, today, staged=False, rev=None):
     # 5. 預算
     budget = reg.get("text_budget_bytes")
     if not isinstance(budget, int):
-        errs.append(f"{REGISTRY} 缺 text_budget_bytes（整數）。修法：填入目前 4 份常駐文字的總位元組數。")
+        errs.append(f"{REGISTRY} 缺 text_budget_bytes（整數）。修法：填入目前 5 份常駐文字的總位元組數。")
     elif resident_bytes > budget:
         errs.append(f"常駐文字共 {resident_bytes} bytes，超出預算 {budget}（多 {resident_bytes - budget}）。"
                     "修法：刪減或搬到 skill / 專案文件；預算只降不升，不要調高 text_budget_bytes。")

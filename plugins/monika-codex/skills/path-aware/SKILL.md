@@ -1,8 +1,8 @@
 ---
 name: path-aware
 description: "需要判斷 CLI 是否存在，或準備回報工具缺失時，先驗證 PATH。"
-when_to_use: "宣稱工具不存在前，先確認 PATH 或 source ~/.zshrc"
-tags: [path, shell, tooling, env]
+when_to_use: "只在工具存在性或 PATH 是目前決策的一部分時觸發。"
+tags: [path, shell, tooling, environment]
 effort: low
 shell: optional
 runtime-scope: shared-core
@@ -48,7 +48,7 @@ Sandbox 的 shell 繼承了使用者完整的 PATH（透過 zsh profile）。
   -> 都找不到? 才告知使用者，並建議安裝方式
 ```
 
-## Anti-patterns
+## 反模式（Anti-patterns）
 
 - 不要在沒跑 `command -v` 的情況下說「請先安裝 X」
 - 不要因為上一個 session 找不到就假設這次也找不到

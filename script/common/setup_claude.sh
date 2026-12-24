@@ -7,11 +7,8 @@ set -euo pipefail
 DOTFILE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CLAUDE_SRC="$DOTFILE_DIR/config/ai/claude"
 CLAUDE_DST="$HOME/.claude"
-SHARED_RULES_SRC="$DOTFILE_DIR/config/ai/AGENTS.md"
-PERSONAL_MODEL_SRC="${PERSONAL_MODEL_SRC:-$DOTFILE_DIR/config/ai/personal-model/PROFILE.md}"
 SHARED_RULES_DST="$CLAUDE_DST/AGENTS.md"
-ACTIVE_RULES_DIR="$DOTFILE_DIR/config/ai/generated/claude"
-ACTIVE_RULES_SRC="$ACTIVE_RULES_DIR/AGENTS.md"
+ACTIVE_RULES_SRC="$DOTFILE_DIR/config/ai/generated/claude/AGENTS.md"
 LEGACY_ENTRY_SRC="$CLAUDE_SRC/CLAUDE.md"
 LEGACY_ENTRY_DST="$CLAUDE_DST/CLAUDE.md"
 LEGACY_SHARED_DST="$CLAUDE_DST/AGENT_RULES_SHARED.md"
@@ -155,25 +152,6 @@ link_optional_skill() {
   link_external_item "$src" "$dst" "$name skill"
 }
 
-compose_active_rules() {
-  mkdir -p "$ACTIVE_RULES_DIR"
-  local tmp_file="$ACTIVE_RULES_SRC.tmp.$$"
-  {
-    cat "$SHARED_RULES_SRC"
-    printf '\n\n<!-- miyago-personal-model:begin -->\n\n'
-    if [ -f "$PERSONAL_MODEL_SRC" ]; then
-      awk 'NR == 1 && $0 == "---" { frontmatter = 1; next } frontmatter && $0 == "---" { frontmatter = 0; next } !frontmatter { print }' "$PERSONAL_MODEL_SRC"
-    else
-      printf '%s\n' 'Personal Model unavailable; use shared contract only.' >&2
-    fi
-    printf '\n<!-- miyago-personal-model:end -->\n'
-    printf '\n\n<!-- claude-runtime-adapter:begin -->\n\n'
-    cat "$CLAUDE_SRC/AGENTS.md"
-    printf '\n<!-- claude-runtime-adapter:end -->\n'
-  } > "$tmp_file"
-  mv "$tmp_file" "$ACTIVE_RULES_SRC"
-}
-
 printf "${Y}=== Claude Code 設定 Symlink ===${N}\n"
 
 # 確保 ~/.claude 目錄存在
@@ -184,7 +162,7 @@ for item in "${ITEMS[@]}"; do
 done
 
 remove_legacy_entry
-compose_active_rules
+bash "$DOTFILE_DIR/script/common/compose_agent_rules.sh" claude
 link_external_item "$ACTIVE_RULES_SRC" "$SHARED_RULES_DST" "shared agent contract + personal model + Claude adapter"
 for name in "${SHARED_SKILLS[@]}"; do
   link_shared_skill "$name"

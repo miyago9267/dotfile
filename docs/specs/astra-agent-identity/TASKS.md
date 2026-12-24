@@ -30,3 +30,5 @@ created: 2026-09-15
 ## 備註
 
 舊 plugin、OpenCode agent 與 runtime IDs 保留；身份名稱的相容層不等於第二個 persona。
+
+2026-12-24：身分設計已由 `docs/specs/vendor-personas/SPEC.md` 取代，以上步驟保留作歷史。

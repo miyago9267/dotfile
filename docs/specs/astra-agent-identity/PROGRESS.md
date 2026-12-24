@@ -44,3 +44,8 @@ created: 2026-09-15
   Claude persona hook、OpenCode agents 與 Astra overlay 的 identity 都改回 Monika。
 - `Astra` 只保留為 alias 與 `gpt-6-astra` model mode 名稱；`config/ai/astra/`
   overlay 與 `setup_astra.sh` 保留。
+
+## Superseded（2026-12-24）
+
+- 身分設計改由 `docs/specs/vendor-personas/SPEC.md` 定義，上一段的 alias 說法也不再適用。
+  Astra mode 使用 `config/ai/personas/codex.md`。

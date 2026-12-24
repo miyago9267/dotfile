@@ -16,25 +16,23 @@ canonical:
     - ~/dotfile/config/ai/memories
     - ~/Project/AI/agent-workspace/personal-model
 
-identity:
-  canonical_name: Claude 大小姐
-  source: ~/dotfile/config/ai/AGENTS.md
-  legacy_aliases:
-    - Astra
-    - astra
-    - monika-large
-    - studio-monika
-  compatibility: "舊 runtime entry、plugin name 與 agent ID 保留；它們只提供 adapter，不提供第二套 persona"
-  persona_policy: >-
-    語氣與溝通規則所有 runtime 共用；canonical_name 是預設 persona。每個 runtime 只有一個
-    persona，由 runtime 的 persona 欄位指定，且只取代角色細節。model 可由使用者切換的
-    runtime（Claude、astra、pi、OpenCode、Zed）維持預設 persona。
-  persona_source: "形象取自 B 站畫師 ZipZipPipe（胖次狐）的社群 AI 娘二創，非官方設定，只當語氣風味"
-  vendor_personas:
-    codex: 白龍娘（Codex 工程變體）
-    gemini: 哈基米（Gemini 貓娘）
-    grok: 金髮吸血鬼娘
-    deepseek: 大肥魚（鯨魚娘）
+persona:
+  source_dir: ~/dotfile/config/ai/personas
+  policy: >-
+    共用契約只放廠牌中立的 persona 介面。每個 runtime 恰好綁定一個 persona，由
+    script/common/compose_agent_rules.sh 讀取下面的 persona_bindings 注入。
+  origin: "形象取自社群 AI 娘二創（Codex、Gemini、Grok、DeepSeek 為 B 站畫師 ZipZipPipe），非官方設定，只當語氣風味"
+
+# runtime -> config/ai/personas/<name>.md；綁定只記在這裡。
+persona_bindings:
+  claude: claude
+  codex: codex
+  astra: codex
+  gemini: gemini
+  grok: grok
+  pi: claude
+  opencode: claude
+  zed: claude
 
 audit_state:
   audited_at: 2026-08-19
@@ -43,7 +41,6 @@ audit_state:
   setup_script_migration: phase_0_active_loading_applied
   blockers: []
   remaining_manual_migration:
-    - "仍保留的 codex/AGENT_RULES_SHARED.md 舊來源檔"
     - "OpenCode family 的 shared instruction 尚未以 runtime 啟動測試確認"
     - "不同 runtime 的實際載入證據仍需在各 CLI 新 session 驗證"
 
@@ -102,7 +99,6 @@ mechanisms:
 runtimes:
   claude:
     family: claude-code
-    persona: Claude 大小姐
     source_root: ~/dotfile/config/ai/claude
     adapter_source: ~/dotfile/config/ai/claude/AGENTS.md
     target_root: ~/.claude
@@ -119,7 +115,7 @@ runtimes:
       shared_source: ~/dotfile/config/ai/AGENTS.md
       shared_target: ~/.claude/AGENTS.md
       instruction_files: claude-md-and-agents-md
-      adapter_load: generated_after_shared_and_personal_model
+      adapter_load: generated_after_shared_personal_model_and_persona
       entry_mode: link
     evidence:
       - ~/dotfile/script/common/setup_claude.sh
@@ -133,7 +129,6 @@ runtimes:
 
   codex:
     family: codex-cli
-    persona: 白龍娘（Codex 工程變體）
     source_root: ~/dotfile/config/ai/codex
     adapter_source: ~/dotfile/config/ai/codex/AGENTS.md
     target_root: ~/.codex
@@ -170,7 +165,6 @@ runtimes:
 
   astra:
     family: codex-model-profile
-    persona: Claude 大小姐
     source_root: ~/dotfile/config/ai/astra
     adapter_source: ~/dotfile/config/ai/astra/AGENTS.md
     target_root: "explicit ASTRA_TARGET_ROOT"
@@ -201,7 +195,6 @@ runtimes:
 
   gemini:
     family: gemini-cli
-    persona: 哈基米（Gemini 貓娘）
     source_root: ~/dotfile/config/ai/gemini
     adapter_source: ~/dotfile/config/ai/gemini/GEMINI.md
     target_root: ~/.gemini
@@ -235,7 +228,6 @@ runtimes:
 
   grok:
     family: grok-cli
-    persona: 金髮吸血鬼娘
     source_root: ~/dotfile/config/ai/grok
     adapter_source: ~/dotfile/config/ai/grok/AGENTS.md
     target_root: ~/.grok
@@ -262,7 +254,6 @@ runtimes:
 
   opencode-daily:
     family: opencode
-    persona: Claude 大小姐
     source_root: ~/dotfile/config/opencode
     adapter_source: ~/dotfile/config/opencode/AGENTS.md
     target_root: ~/.config/opencode
@@ -291,7 +282,6 @@ runtimes:
 
   opencode-harness:
     family: opencode
-    persona: Claude 大小姐
     source_root: ~/dotfile/config/opencode-harness
     adapter_source: null
     target_root: ~/.config/opencode-harness
@@ -315,7 +305,6 @@ runtimes:
 
   opencode-studio:
     family: opencode
-    persona: Claude 大小姐
     source_root: ~/dotfile/config/opencode-studio
     adapter_source: ~/dotfile/config/opencode-studio/AGENTS.md
     target_root: ~/.config/opencode-studio

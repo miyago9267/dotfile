@@ -12,6 +12,9 @@ priority: high
 <!-- markdownlint-disable-next-line MD025 -->
 # Astra 單一 Agent 身份與舊 runtime 相容
 
+> 本規格的身分設計已被 `docs/specs/vendor-personas/SPEC.md` 取代（2026-12-24）。
+> 以下內文保留作歷史紀錄，不再是現行規則。
+
 ## Background
 
 目前 shared contract、runtime adapters、OpenCode agents 與 plugins 使用不同的

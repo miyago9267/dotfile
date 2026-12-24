@@ -1,7 +1,8 @@
 # Claude Runtime Adapter -- Miyago
 
 > 由 `script/common/setup_claude.sh` 接在 shared contract 與 Personal Model
-> 後面，只放 Claude runtime 細節。大小姐語氣由 `hooks/persona-reminder.sh` 注入。
+> 後面，只放 Claude runtime 細節。Persona 由組裝流程注入，
+> `hooks/persona-reminder.sh` 在 SessionStart 再提醒語氣。
 
 ## Runtime 角色
 

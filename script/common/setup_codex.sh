@@ -21,11 +21,8 @@ COMPACTION_SHADOW_DST="$HOME/.codex/hooks/jev-compaction-shadow.py"
 SECRET_GUARD_SRC="$DOTFILE_DIR/config/ai/claude/hooks/secret-guard.sh"
 SHARED_SKILL_SRC="$DOTFILE_DIR/config/ai/shared/skills"
 SHARED_RULES_SRC="$DOTFILE_DIR/config/ai/AGENTS.md"
-PERSONAL_MODEL_SRC="${PERSONAL_MODEL_SRC:-$DOTFILE_DIR/config/ai/personal-model/PROFILE.md}"
 SHARED_MEMORY_SRC="$DOTFILE_DIR/config/ai/memories"
-ACTIVE_RULES_DIR="$DOTFILE_DIR/config/ai/generated/codex"
-ACTIVE_RULES_SRC="$ACTIVE_RULES_DIR/AGENTS.md"
-SHOAL_ROOT="${SHOAL_ROOT:-$HOME/Project/Active/shoal}"
+ACTIVE_RULES_SRC="$DOTFILE_DIR/config/ai/generated/codex/AGENTS.md"
 
 Y='\033[1;33m'
 G='\033[1;32m'
@@ -117,35 +114,6 @@ install_pinned_git_skill() {
   fi
 }
 
-compose_active_rules() {
-  mkdir -p "$ACTIVE_RULES_DIR"
-  local tmp_file="$ACTIVE_RULES_SRC.tmp.$$"
-  {
-    cat "$SHARED_RULES_SRC"
-    printf '\n\n<!-- miyago-personal-model:begin -->\n\n'
-    if [ -f "$PERSONAL_MODEL_SRC" ]; then
-      awk 'NR == 1 && $0 == "---" { frontmatter = 1; next } frontmatter && $0 == "---" { frontmatter = 0; next } !frontmatter { print }' "$PERSONAL_MODEL_SRC"
-    else
-      printf '%s\n' 'Personal Model unavailable; use shared contract only.' >&2
-    fi
-    printf '\n<!-- miyago-personal-model:end -->\n\n'
-    printf '%s\n\n' '<!-- runtime-adapter:begin -->'
-    cat "$CODEX_SRC/AGENTS.md"
-    printf '\n%s\n' '<!-- runtime-adapter:end -->'
-    # shoal-codex bootstrap 區塊：與 shoal install.py 的 merge_instruction_text 同形
-    # （前一段 rstrip 後空一行，區塊 rstrip 後補單一換行），來源是 shoal committed HEAD，
-    # 這樣重新產生後 install.py 不會看到 drift。
-    if shoal_bootstrap=$(git -C "$SHOAL_ROOT" show HEAD:templates/agents-md.bootstrap.md 2>/dev/null); then
-      printf '\n%s\n' "$shoal_bootstrap"
-    else
-      # 本機沒有 shoal 時沿用已產生檔 adapter 結尾之後的區塊，避免同步時洗掉（與 Personal Model 同策略）
-      awk 'kept { print } /<!-- runtime-adapter:end -->/ { kept = 1 }' "$ACTIVE_RULES_SRC" 2>/dev/null
-      printf 'shoal bootstrap unavailable at %s; kept existing shoal-codex block\n' "$SHOAL_ROOT" >&2
-    fi
-  } > "$tmp_file"
-  mv "$tmp_file" "$ACTIVE_RULES_SRC"
-}
-
 SHARED_CORE_SKILLS=(
   knowledge-base-router
   final-state-publication
@@ -165,7 +133,7 @@ mkdir -p "$CODEX_DST" "$CODEX_DST/skills" "$CODEX_DST/vendor"
 sync_model_defaults "$CODEX_DST/config.toml"
 mkdir -p "$HOME/bin"
 
-compose_active_rules
+bash "$DOTFILE_DIR/script/common/compose_agent_rules.sh" codex
 link_item "$ACTIVE_RULES_SRC" "$CODEX_DST/AGENTS.md" "AGENTS.md"
 link_item "$SHARED_RULES_SRC" "$CODEX_DST/AGENTS.shared.md" "shared agent contract"
 if [ -d "$(dirname "$ORCA_CODEX_RUNTIME_HOME")" ]; then

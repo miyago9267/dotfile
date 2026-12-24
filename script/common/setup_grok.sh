@@ -6,9 +6,7 @@ set -euo pipefail
 DOTFILE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GROK_SRC="$DOTFILE_DIR/config/ai/grok/AGENTS.md"
 SHARED_RULES_SRC="$DOTFILE_DIR/config/ai/AGENTS.md"
-PERSONAL_MODEL_SRC="${PERSONAL_MODEL_SRC:-$DOTFILE_DIR/config/ai/personal-model/PROFILE.md}"
-ACTIVE_RULES_DIR="$DOTFILE_DIR/config/ai/generated/grok"
-ACTIVE_RULES_SRC="$ACTIVE_RULES_DIR/AGENTS.md"
+ACTIVE_RULES_SRC="$DOTFILE_DIR/config/ai/generated/grok/AGENTS.md"
 GROK_BIN_SRC="$DOTFILE_DIR/config/ai/grok/bin"
 GROK_HOME_DIR="${GROK_HOME:-$HOME/.grok}"
 GROK_DST="$GROK_HOME_DIR/AGENTS.md"
@@ -101,27 +99,8 @@ enable_memory() {
   printf '%s\n' "[CONFIG] enabled Grok memory: $GROK_CONFIG (backup: $backup)"
 }
 
-compose_active_rules() {
-  mkdir -p "$ACTIVE_RULES_DIR"
-  local tmp_file="$ACTIVE_RULES_SRC.tmp.$$"
-  {
-    cat "$SHARED_RULES_SRC"
-    printf '\n\n<!-- miyago-personal-model:begin -->\n\n'
-    if [ -f "$PERSONAL_MODEL_SRC" ]; then
-      awk 'NR == 1 && $0 == "---" { frontmatter = 1; next } frontmatter && $0 == "---" { frontmatter = 0; next } !frontmatter { print }' "$PERSONAL_MODEL_SRC"
-    else
-      printf '%s\n' 'Personal Model unavailable; use shared contract only.' >&2
-    fi
-    printf '\n<!-- miyago-personal-model:end -->\n\n'
-    printf '%s\n\n' '<!-- runtime-adapter:begin -->'
-    cat "$GROK_SRC"
-    printf '\n%s\n' '<!-- runtime-adapter:end -->'
-  } > "$tmp_file"
-  mv "$tmp_file" "$ACTIVE_RULES_SRC"
-}
-
 mkdir -p "$GROK_HOME_DIR" "$LOCAL_BIN" "$GROK_HOME_DIR/skills" "$GROK_HOME_DIR/memory"
-compose_active_rules
+bash "$DOTFILE_DIR/script/common/compose_agent_rules.sh" grok
 link_managed "$ACTIVE_RULES_SRC" "$GROK_DST"
 link_managed "$SHARED_RULES_SRC" "$SHARED_RULES_DST"
 link_managed "$KB_ROUTER_SRC" "$KB_ROUTER_DST"

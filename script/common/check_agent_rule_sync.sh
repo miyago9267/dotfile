@@ -5,6 +5,7 @@ set -euo pipefail
 
 dotfile_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source_file="$dotfile_dir/config/ai/AGENTS.md"
+compose_script="$dotfile_dir/script/common/compose_agent_rules.sh"
 personal_model_file="$dotfile_dir/config/ai/personal-model/PROFILE.md"
 codex_active_file="$dotfile_dir/config/ai/generated/codex/AGENTS.md"
 claude_active_file="$dotfile_dir/config/ai/generated/claude/AGENTS.md"
@@ -55,7 +56,6 @@ done
 grep -Fq 'User-facing output 預設使用台灣繁體中文' "$dotfile_dir/config/ai/codex/AGENTS.md"
 grep -Fq 'User-facing output 預設使用台灣繁體中文' "$dotfile_dir/config/ai/gemini/GEMINI.md"
 grep -Fq 'user-facing prose 預設使用台灣繁體中文' "$grok_file"
-grep -Fq 'Claude 大小姐是唯一 identity' "$dotfile_dir/config/ai/astra/AGENTS.md"
 grep -Fq '預設使用台灣繁體中文' "$dotfile_dir/config/ai/codex/skills/human-voice/SKILL.md"
 grep -Fq '預設使用台灣繁體中文' "$dotfile_dir/config/ai/claude/skills/human-voice/SKILL.md"
 grep -Fq '完成宣告規則' "$dotfile_dir/config/ai/codex/skills/human-voice/SKILL.md"
@@ -108,6 +108,10 @@ for opencode_config in \
   "$dotfile_dir/config/opencode-harness/opencode.json"; do
   grep -Fq '~/.config/miyago-agent/AGENTS.md' "$opencode_config"
   grep -Fq '~/.config/miyago-agent/personal-model/PROFILE.md' "$opencode_config"
+  jq -e '[.instructions[] | select(. == "~/.config/miyago-agent/PERSONA.md")] | length == 1' "$opencode_config" >/dev/null || {
+    printf '%s\n' "OpenCode persona instruction missing: $opencode_config" >&2
+    exit 1
+  }
 done
 test -L "${XDG_CONFIG_HOME:-$HOME/.config}/miyago-agent/AGENTS.md"
 test -L "${XDG_CONFIG_HOME:-$HOME/.config}/miyago-agent/personal-model/PROFILE.md"
@@ -143,22 +147,62 @@ for skill_name in safe-ops tdd diagnose architecture-review reverse-skill-router
   grep -Fxq "$skill_name" "$dotfile_dir/config/ai/astra/skills-allowlist.txt"
 done
 test -x "$dotfile_dir/script/common/setup_astra.sh"
-grep -Fq 'canonical_name: Claude 大小姐' "$dotfile_dir/config/ai/AGENT-ENTRY.md"
-grep -Fq 'canonical_name: Claude 大小姐' "$dotfile_dir/config/ai/runtime-bindings.yaml"
-# vendor persona：每個 runtime 只有一個 persona，其他 runtime 的 persona 不會混進來
-grep -Fq '## Persona（白龍娘' "$codex_active_file"
-grep -Fq '## Persona（哈基米' "$gemini_active_file"
-grep -Fq '## Persona（金髮吸血鬼娘' "$grok_active_file"
-for active_file in "$claude_active_file" "$astra_active_file"; do
-  grep -Fq '預設 persona（adapter 沒有指定其他 persona 時）是「Claude 大小姐」' "$active_file"
+# persona：共用來源不含任何角色名、角色梗或舊別名；每個 generated entry 恰好一個 persona 區塊，
+# 內容等於 runtime-bindings.yaml 綁定的 personas/<name>.md，且不含別家的角色名。
+grep -Fq 'runtime-bindings.yaml' "$dotfile_dir/config/ai/AGENT-ENTRY.md"
+retired_names='哈基米|MonikAI|monika-large|studio-monika'
+for neutral_file in "$source_file" "$personal_model_file" "$dotfile_dir/config/ai/memories/MEMORY.md"; do
+  if grep -nE "$retired_names|大小姐|白龍娘|貓娘|吸血鬼|大肥魚|規則書|茶會|本龍|喵|[Mm]onika|[Aa]stra" "$neutral_file" >&2; then
+    printf '%s\n' "Persona-specific text or retired alias in neutral source: $neutral_file" >&2
+    exit 1
+  fi
 done
-if grep -Eq '哈基米|金髮吸血鬼娘|大肥魚' "$codex_active_file" \
-  || grep -Eq '白龍娘|金髮吸血鬼娘|大肥魚' "$gemini_active_file" \
-  || grep -Eq '白龍娘|哈基米|大肥魚' "$grok_active_file" \
-  || grep -Eq '白龍娘|哈基米|金髮吸血鬼娘|大肥魚' "$claude_active_file"; then
-  printf '%s\n' 'Generated entry mixes vendor personas' >&2
+persona_label() {
+  case "$1" in
+    claude) printf '大小姐' ;;
+    codex) printf '白龍娘' ;;
+    gemini) printf '貓娘' ;;
+    grok) printf '吸血鬼' ;;
+    *) printf '%s\n' "unknown persona: $1" >&2; return 1 ;;
+  esac
+}
+check_persona() { # runtime generated_file
+  local persona own name foreign="$retired_names|大肥魚"
+  persona="$(bash "$compose_script" --persona-path "$1")"
+  own="$(persona_label "$(basename "$persona" .md)")"
+  for name in 大小姐 白龍娘 貓娘 吸血鬼; do
+    [ "$name" = "$own" ] || foreign="$foreign|$name"
+  done
+  if [ "$(grep -Fxc '<!-- persona:begin -->' "$2")" != 1 ] || [ "$(grep -Fxc '<!-- persona:end -->' "$2")" != 1 ]; then
+    printf '%s\n' "Generated entry must contain exactly one persona block: $2" >&2
+    exit 1
+  fi
+  if ! cmp -s \
+    <(sed '/^[[:space:]]*$/d' "$persona") \
+    <(awk '/^<!-- persona:begin -->$/{inside=1; next} /^<!-- persona:end -->$/{inside=0} inside' "$2" | sed '/^[[:space:]]*$/d'); then
+    printf '%s\n' "Persona block differs from $persona: $2" >&2
+    exit 1
+  fi
+  grep -Fq "$own" "$persona"
+  if grep -nE "$foreign" "$2" >&2; then
+    printf '%s\n' "Generated entry mixes personas or retired names: $2" >&2
+    exit 1
+  fi
+}
+check_persona claude "$claude_active_file"
+check_persona codex "$codex_active_file"
+check_persona gemini "$gemini_active_file"
+check_persona grok "$grok_active_file"
+check_persona astra "$astra_active_file"
+check_persona pi "$pi_active_file"
+codex_plugin_template="$dotfile_dir/plugins/monika-codex/templates/AGENTS.md"
+check_persona codex "$codex_plugin_template"
+opencode_persona="${XDG_CONFIG_HOME:-$HOME/.config}/miyago-agent/PERSONA.md"
+test -L "$opencode_persona"
+cmp -s "$opencode_persona" "$(bash "$compose_script" --persona-path opencode)" || {
+  printf '%s\n' "OpenCode persona link differs from runtime-bindings.yaml: $opencode_persona" >&2
   exit 1
-fi
+}
 grep -Fq 'gpt-6-astra' "$dotfile_dir/config/ai/astra/AGENTS.md"
 test -L "$HOME/.codex/skills/knowledge-base-router"
 test -f "$HOME/.codex/skills/knowledge-base-router/SKILL.md"
@@ -206,11 +250,8 @@ for root_adapter in "$source_file" "$grok_file"; do
   fi
 done
 
-if rg -n 'config/ai/codex/AGENT_RULES_SHARED\.md' \
-  "$claude_adapter_file" \
-  "$dotfile_dir/config/ai/codex/AGENTS.md" \
-  "$dotfile_dir/config/ai/grok/AGENTS.md" >/dev/null; then
-  printf '%s\n' 'Codex-owned shared contract reference remains' >&2
+if [ -e "$dotfile_dir/config/ai/codex/AGENT_RULES_SHARED.md" ]; then
+  printf '%s\n' 'Codex-owned shared contract copy must not return' >&2
   exit 1
 fi
 

@@ -13,10 +13,8 @@ PI_EXTENSION_DST="$PI_DST/extensions/jev-compaction-shadow.ts"
 SHOAL_EXTENSION_SRC="$DOTFILE_DIR/config/ai/pi/extensions/shoal-routing.ts"
 SHOAL_EXTENSION_DST="$PI_DST/extensions/shoal-routing.ts"
 SHARED_RULES_SRC="$DOTFILE_DIR/config/ai/AGENTS.md"
-PERSONAL_MODEL_SRC="${PERSONAL_MODEL_SRC:-$DOTFILE_DIR/config/ai/personal-model/PROFILE.md}"
 SHARED_SKILL_SRC="$DOTFILE_DIR/config/ai/shared/skills"
-ACTIVE_RULES_DIR="$DOTFILE_DIR/config/ai/generated/pi"
-ACTIVE_RULES_SRC="$ACTIVE_RULES_DIR/AGENTS.md"
+ACTIVE_RULES_SRC="$DOTFILE_DIR/config/ai/generated/pi/AGENTS.md"
 
 Y='\033[1;33m'
 G='\033[1;32m'
@@ -102,27 +100,6 @@ sync_runtime_settings() {
   printf "${G}[SYNC] settings.json -- mutable runtime copy${N}\n"
 }
 
-compose_active_rules() {
-  mkdir -p "$ACTIVE_RULES_DIR"
-  local tmp_file="$ACTIVE_RULES_SRC.tmp.$$"
-  {
-    printf '%s\n\n' '<!-- markdownlint-disable MD012 MD013 MD025 -->'
-    cat "$SHARED_RULES_SRC"
-    printf '\n\n<!-- miyago-personal-model:begin -->\n\n'
-    if [ -f "$PERSONAL_MODEL_SRC" ]; then
-      awk 'NR == 1 && $0 == "---" { frontmatter = 1; next } frontmatter && $0 == "---" { frontmatter = 0; next } !frontmatter { print }' "$PERSONAL_MODEL_SRC"
-    else
-      printf '%s\n' 'Personal Model unavailable; use shared contract only.' >&2
-    fi
-    printf '\n<!-- miyago-personal-model:end -->\n\n'
-    printf '%s\n\n' '<!-- runtime-adapter:begin -->'
-    cat "$PI_SRC/AGENTS.md"
-    printf '\n%s\n' '<!-- runtime-adapter:end -->'
-    printf '\n%s\n' '<!-- markdownlint-enable MD012 MD013 MD025 -->'
-  } > "$tmp_file"
-  mv "$tmp_file" "$ACTIVE_RULES_SRC"
-}
-
 if [ ! -f "$SHARED_RULES_SRC" ] || [ ! -f "$PI_SRC/AGENTS.md" ] || [ ! -f "$PI_SRC/settings.json" ]; then
   printf '%s\n' 'Pi configuration source is incomplete.' >&2
   exit 1
@@ -131,7 +108,7 @@ fi
 printf "${Y}=== Pi 設定 ===${N}\n"
 
 mkdir -p "$PI_DST" "$PI_DST/skills" "$PI_DST/extensions"
-compose_active_rules
+bash "$DOTFILE_DIR/script/common/compose_agent_rules.sh" pi
 link_managed "$ACTIVE_RULES_SRC" "$PI_DST/AGENTS.md" "AGENTS.md"
 link_managed "$SHARED_RULES_SRC" "$PI_DST/AGENTS.shared.md" "shared agent contract"
 sync_runtime_settings

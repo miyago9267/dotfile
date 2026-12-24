@@ -62,6 +62,9 @@ fi
 # OpenCode reads these stable, runtime-neutral paths. The links preserve one
 # canonical source while keeping config files portable across machines.
 link "$dotfile_dir/config/ai/AGENTS.md" "$config_root/miyago-agent/AGENTS.md"
+if persona="$(bash "$dotfile_dir/script/common/compose_agent_rules.sh" --persona-path opencode)"; then
+  link "$persona" "$config_root/miyago-agent/PERSONA.md"
+fi
 personal_model="$dotfile_dir/config/ai/personal-model/PROFILE.md"
 if [ -e "$personal_model" ]; then
   link "$personal_model" "$config_root/miyago-agent/personal-model/PROFILE.md"
