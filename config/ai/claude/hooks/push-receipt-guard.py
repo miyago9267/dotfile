@@ -94,7 +94,8 @@ def main() -> None:
     prefix = cmd[:m.start()]
     if MUTATING.search(prefix):
         deny("同一個 Bash 指令裡有 commit / merge / rebase / pull / reset 等會改變 HEAD 的動作，"
-             "看不到最後要推的內容。請拆成兩個 Bash 呼叫：先提交，驗證，再單獨推送。")
+             "看不到最後要推的內容。請拆成兩個 Bash 呼叫：先提交，再單獨推送。"
+             "這份內容在提交前已經成功驗證過就不用重跑；還沒驗證過才先驗證。")
         return
     cwd = target_dir(payload.get("cwd") or os.getcwd(), prefix, flags)
     _STATE["cwd"] = cwd
