@@ -107,3 +107,9 @@ priority: medium
 - 實作線：codex 兩題都不經人工修正通過；Claude executor 兩題都過 brief 的 done check，但 T1 讓鄰近的 `test_shell_cmd.sh` 轉紅，需要人工修正。codex 的通過率不比 Claude 差，R5 的 codex 路由轉為正式；代價是 T1 的 diff 較大、牆鐘較慢。
 - 審查線：這題的鑑別度夠（Claude 召回 2/7，neon 7/7、零誤報）。neon 不比 Claude 差，R5 的 neon 路由轉為正式；它最慢、用量最大，只適合不趕時間的唯讀審查。codex high 居中，適合要重現、要快一點的審查。
 - 處置：shoal 路由表的「試行」字樣改為正式，並保留 fallback（lane 失敗或 `*_UNAVAILABLE`、`NEON_FAILED` 時改派 Claude role）。V1、V2、V3、V6、V7（第二次 Stop 摘要失敗）已修並附測試；V4、V5、V7 的 `tool_use_id` fallback 錯配列為低嚴重度，未修。
+
+### 2026-12-24 重測 T3
+
+`shoal:verifier` 改為 Opus 5.6／high 後，用同一提交 4ea00f9 在獨立副本重測（brief 重寫，沒有提示缺陷類型）：7 個問題族全部命中，201 秒，86,617 tokens。另外報告一項基準外的問題：驗證失敗的 Bash 若同時改檔，該改檔不會被記錄。只跑一次，只能當方向。
+
+處置：Claude 端的唯讀審查、研究與讀檔摘要改以 Claude role 優先，`neon` 改作跨模型第二意見；R5 的 `neon` 預設路由在 Claude adapter 被這項決定取代，codex 路由不變。

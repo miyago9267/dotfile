@@ -1,6 +1,6 @@
 ---
 name: neon
-description: "把唯讀子任務交給 Gemini 4 Neon（Antigravity CLI，plan mode），用 Antigravity 訂閱額度代替 Claude token。適合：研究整理、讀很多檔案後摘要、code review、plan 第二意見。不適合：要改檔、幾秒就能做完的 grep 或查找（每次呼叫有 20 秒以上與數萬 token 的固定開銷）、需要主對話上下文才看得懂的事。"
+description: "把唯讀子任務交給 Gemini 4 Neon（Antigravity CLI，plan mode），取得跨模型第二意見。適合：架構級決策、難題 code review、plan 第二意見，與 Claude role 平行派；一般審查、研究與讀檔摘要先派 Claude role。不適合：要改檔、幾秒就能做完的 grep 或查找（每次呼叫有 20 秒以上與數萬 token 的固定開銷）、需要主對話上下文才看得懂的事。"
 model: haiku
 tools: ["Bash", "Read", "Write"]
 ---

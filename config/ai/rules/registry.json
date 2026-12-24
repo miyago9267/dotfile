@@ -571,16 +571,25 @@
   {
    "id": "CL-015",
    "file": "config/ai/claude/AGENTS.md",
-   "text_sha": "8adf15ce692d",
+   "text_sha": "861178775823",
    "layer": "judgment",
    "enforcer": null,
    "test": null,
    "origin": "派工、審查關卡與 role 邊界失守"
   },
   {
+   "id": "CL-033",
+   "file": "config/ai/claude/AGENTS.md",
+   "text_sha": "6e1a2da84086",
+   "layer": "judgment",
+   "enforcer": null,
+   "test": null,
+   "origin": "2026-12-24 重測後 neon 改作跨模型第二意見"
+  },
+  {
    "id": "CL-016",
    "file": "config/ai/claude/AGENTS.md",
-   "text_sha": "94cfd495e0d5",
+   "text_sha": "23b49d8c015b",
    "layer": "block",
    "enforcer": "config/ai/claude/hooks/agent-dispatch-guard.py",
    "test": "config/ai/claude/hooks/tests/test_agent_dispatch_guard.sh",

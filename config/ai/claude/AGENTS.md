@@ -49,13 +49,13 @@
   最小 check，一行回報，不寫驗證報告段落。
 - Security-sensitive 工作只走 `security-reviewer` -> 核准 -> `security-executor`，
   不用一般 executor。
-- 不在 risk trigger 內的唯讀工作（code review、研究整理、讀大量檔案後摘要、Plan
-  第二意見）優先派 `neon`，改用 Antigravity 額度；查找與小改檔仍走 Haiku role，
-  risk trigger 的 `verifier` 照舊。
+- 不在 risk trigger 內的唯讀工作優先派 Claude role：code review 給 `verifier`、研究給
+  `researcher`、Plan 第二意見給 `plan-critic`、讀檔摘要與查找給 `scout`；risk trigger 的
+  `verifier` 照舊。
+- `neon` 用在跨模型第二意見：架構級決策、難題審查或 Miyago 指定時，與 Claude role 平行派，
+  由 main 合併結果。
 - `neon`、`codex` 回報 `*_UNAVAILABLE`（這台沒有對應 CLI）後，本 session 不再派它；
-  回報 `NEON_FAILED`（登入、權限、額度、逾時）或沒有這個 agent 時，改派原本的
-  shoal role：review 與驗證給 `verifier`、研究給 `researcher`、Plan 第二意見給
-  `plan-critic`、讀檔摘要給 `scout`。
+  回報 `NEON_FAILED`（登入、權限、額度、逾時）時，用 Claude role 的結果繼續。
 
 ## Spec 與 TDD
 
