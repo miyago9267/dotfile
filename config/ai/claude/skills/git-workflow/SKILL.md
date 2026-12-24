@@ -3,7 +3,6 @@ name: git-workflow
 description: "在需要 commit、branch 或 push 的 Git 操作前，套用安全規則與統一格式。"
 when_to_use: "任何 git commit / branch / push 操作前，套用安全規則與統一格式"
 tags: [git, commit, branch, safety, convention]
-effort: low
 shell: required
 runtime-scope: shared-core
 alwaysApply: false

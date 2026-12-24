@@ -3,7 +3,6 @@ name: human-voice
 description: "當使用者要求改寫 prose、需要指定交付格式，或 host 沒有載入 shared contract 時，讓回應自然、直接並保留 evidence。"
 when_to_use: "明確的 writing/style/delivery task，或需要在 shared contract 之外補交付形狀時。"
 tags: [human-voice, writing, delivery, concise]
-effort: low
 shell: none
 runtime-scope: shared-core
 alwaysApply: false

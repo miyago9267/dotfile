@@ -3,7 +3,6 @@ name: prompt-smith
 description: "Generate a complete, deployable system prompt for a new agent or chatbot from a short natural-language seed -- triggers: 幫我寫 prompt, 做一個 XX 大師, 我要一個會 X 的 agent, 生成 system prompt, persona/角色設定. Not for building Claude's own skills (skill-maker) or editing Astra's shared identity."
 when_to_use: "需要把一句話需求(「我要一個 X 大師 / 一個會 X 的 agent」)變成一份可直接部署的 system prompt 時。"
 tags: [prompt, system-prompt, agent, persona, chatbot, 角色設定, meta-prompt]
-effort: medium
 shell: none
 runtime-scope: claude-native
 alwaysApply: false

@@ -4,7 +4,6 @@ description: "Redmine 開單、補單，並與 GitLab issue、MR、release 互�
 alwaysApply: false
 when_to_use: "要在 Redmine 開單或補單、把工單與 GitLab issue/MR 互連，或發 tag release 前後要同步兩邊連結時。"
 tags: [redmine, ticket, gitlab, release, tag, 工單]
-effort: medium
 shell: required
 runtime-scope: claude-native
 ---

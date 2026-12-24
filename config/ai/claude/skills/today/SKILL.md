@@ -6,7 +6,6 @@ description: >-
   上週、我昨天做了什麼、今天要報什麼、/today
 when_to_use: "Miyago 要準備站立會議或週會報告，或想回顧最近幾個工作天的 ITRD 工作並排今日待辦時。"
 tags: [today, standup, sre, itrd, daily, report]
-effort: low
 shell: required
 runtime-scope: shared-core
 user-invocable: true

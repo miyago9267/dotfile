@@ -4,7 +4,6 @@ description: "Issue-to-PR lifecycle；觸發詞：issue、PR、MR、what to work
 alwaysApply: false
 when_to_use: "涉及 issues、PRs、MRs、reviews、CI status，或完整 discovery-to-submit/track flow 的工作。"
 tags: [issue, pr, mr, review, ci, workflow]
-effort: high
 shell: required
 runtime-scope: claude-native
 ---

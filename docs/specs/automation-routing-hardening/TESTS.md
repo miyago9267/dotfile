@@ -10,7 +10,7 @@ created: 2026-05-12
 
 ## 驗收條件 (EARS)
 
-### R1: When a shared skill is authored or updated, the system shall require consistent routing metadata including `when_to_use`, `tags`, `effort`, `shell`, and `runtime-scope`
+### R1: When a shared skill is authored or updated, the system shall require consistent routing metadata including `when_to_use`, `tags`, `shell`, and `runtime-scope`; `effort` is optional because it overrides the main conversation effort until the turn ends
 
 - **When**: 檢查 shared contract 與 skill creator 模板
 - **Shall**: 欄位定義存在且模板已同步

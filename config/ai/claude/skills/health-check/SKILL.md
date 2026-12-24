@@ -4,7 +4,6 @@ description: "Service connectivity 與 health checks；觸發詞：cannot connec
 alwaysApply: false
 when_to_use: "Connection failures、timeouts、502/503、failing health checks 或 post-deploy service verification。"
 tags: [sre, health, networking, timeout, incident, docker]
-effort: medium
 shell: required
 runtime-scope: claude-native
 ---

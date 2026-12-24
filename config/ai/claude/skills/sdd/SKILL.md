@@ -3,7 +3,6 @@ name: sdd
 description: "Spec-Driven Development (SDD) v2：手動開始或恢復 spec-driven flow。/sdd 明確進入 SDD mode；日常追蹤由 auto-spec 處理。"
 when_to_use: "手動啟動或恢復 spec-driven 流程(日常追蹤由 auto-spec 負責)"
 tags: [sdd, spec, planning, tdd]
-effort: medium
 shell: optional
 runtime-scope: shared-core
 user-invocable: true

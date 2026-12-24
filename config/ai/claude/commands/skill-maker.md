@@ -31,7 +31,7 @@ name: kebab-case              # 必填，routing 用
 description: "動詞 + 做什麼 -- 何時/如何"  # 必填，< 120 字
 when_to_use: "典型任務與進入條件"          # 必填，1 句
 tags: [tag1, tag2, tag3]                  # 必填，3-8 個
-effort: low|medium|high                   # 必填
+effort: low|medium|high                   # 選填，預設不寫；填了會覆蓋主對話 effort，直到該回合結束
 shell: none|optional|preferred|required   # 必填
 runtime-scope: shared-core|claude-native|codex-native|gemini-native
 alwaysApply: true/false       # 或 user-invocable: true（二擇一）
@@ -49,7 +49,7 @@ description 是 Claude 匹配「使用者問題 -> skill」的唯一依據（SKI
 - 不需要列 CLI 工具名 -- CLI 是實作細節
 - `when_to_use` 用一句話說明典型任務與進入條件
 - `tags` 只放短關鍵詞，不要塞整句
-- `effort` 表示典型推理/流程成本，不是 token 配額
+- `effort` 選填，預設不寫，沿用主對話檔位。填了會覆蓋主對話 effort，直到該回合結束，載入後接著做的事也用這個檔位；只有不需要判斷、做完就結束的 skill 才填
 - `shell` 表示此 skill 對 shell/tooling 的依賴強度
 
 ### Content 必要段落
@@ -115,7 +115,7 @@ confidence >= 0.9 的 pattern -> 提取 trigger + action -> 走 Phase 1 Step 3-5
 | 問題 | 正確做法 |
 |------|----------|
 | description 用能力名稱 | 放使用者問題關鍵字 |
-| 沒補 metadata | 補 `when_to_use` / `tags` / `effort` / `shell` / `runtime-scope` |
+| 沒補 metadata | 補 `when_to_use` / `tags` / `shell` / `runtime-scope` |
 | 步驟沒有判定 | 每步 OK/FAIL + 輸出變數 |
 | 分流不帶變數 | 列出帶入的已確認變數 |
 | 預先檢查 CLI 安裝 | 直接跑，失敗才處理 |

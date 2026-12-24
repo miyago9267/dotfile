@@ -4,7 +4,6 @@ description: "Docker 或 Kubernetes ops guide；僅在出現 docker、Dockerfile
 alwaysApply: false
 when_to_use: "具體 Docker/Kubernetes 操作或部署上下文需要先 discovery cluster/container context 時；單獨的 deploy 一字不觸發。"
 tags: [docker, kubernetes, k8s, pod, deploy, namespace]
-effort: medium
 shell: required
 runtime-scope: claude-native
 ---

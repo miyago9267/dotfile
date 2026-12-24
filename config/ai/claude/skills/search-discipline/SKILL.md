@@ -3,7 +3,6 @@ name: search-discipline
 description: "在需要搜尋未知 code path 或可能產生大量 context 時，選最小的 rg/find/read 方法並限制輸出。"
 when_to_use: "未知路徑、跨目錄探索、large logs/transcripts 或可能超過 context budget 的搜尋。"
 tags: [search, rg, find, context, budget]
-effort: low
 shell: none
 runtime-scope: shared-core
 alwaysApply: false

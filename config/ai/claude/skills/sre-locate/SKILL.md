@@ -3,7 +3,6 @@ name: sre-locate
 description: "在 service、infra、cluster、namespace、project、VM 或 logs 上下文中，跨環境定位資源。單獨的 where is X 不觸發。Read-only。"
 when_to_use: "跨 cluster / project / VM 定位服務與 log(read-only)"
 tags: [sre, locate, cluster, namespace, service]
-effort: medium
 shell: required
 runtime-scope: claude-native
 alwaysApply: false

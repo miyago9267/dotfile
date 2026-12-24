@@ -3,7 +3,6 @@ name: ask-discipline
 description: "當我準備向 Miyago 提問但答案可能已在 repo、spec 或 runtime context 時，先縮小問題並只保留真正改變執行的 blocker。"
 when_to_use: "完成最小 local check 後仍有會改變產品意圖、權限、風險或 user-owned input 的問題時。"
 tags: [ask, decision, blocker, autonomy]
-effort: low
 shell: none
 runtime-scope: shared-core
 alwaysApply: false

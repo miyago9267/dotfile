@@ -28,7 +28,7 @@ priority: high
 
 ## Requirements (EARS)
 
-- **R1**: When a shared skill is authored or updated, the system shall require consistent routing metadata including `when_to_use`, `tags`, `effort`, `shell`, and `runtime-scope`
+- **R1**: When a shared skill is authored or updated, the system shall require consistent routing metadata including `when_to_use`, `tags`, `shell`, and `runtime-scope`; `effort` is optional because it overrides the main conversation effort until the turn ends
 - **R2**: When a capability can be executed deterministically from an event with low side effects, the system shall prefer a hook over a skill reminder
 - **R3**: When a capability requires contextual reasoning or multi-step domain workflow, the system shall prefer a skill over a hook
 - **R4**: When a capability depends on live external state or third-party platform interaction, the system shall prefer MCP or equivalent external-tool integration over local prompt-only logic
@@ -61,10 +61,11 @@ priority: high
 - `description`
 - `when_to_use`
 - `tags`
-- `effort`
 - `shell`
 - `runtime-scope`
 - `alwaysApply` 或 `user-invocable`
+
+`effort` 為選填：填了會覆蓋主對話 effort，直到該回合結束；需要判斷或載入後會接著做事的 skill 不填。
 
 ### High-frequency first batch
 

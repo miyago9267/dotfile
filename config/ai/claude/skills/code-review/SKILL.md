@@ -4,7 +4,6 @@ description: "Review current diff、PR 或 patch 的 correctness、security、pe
 user-invocable: true
 when_to_use: "使用者要求 review current diff/PR/patch，或要求結構化的 correctness/security/performance/test check 時。"
 tags: [review, pr, diff, security, quality, testing]
-effort: medium
 shell: optional
 runtime-scope: claude-native
 ---

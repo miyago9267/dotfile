@@ -4,7 +4,6 @@ description: "Log analysis methodology；觸發詞：shared logs、error logs、
 alwaysApply: false
 when_to_use: "分析 error logs、production logs、stack traces，或從 logs 定位 root cause 時。"
 tags: [logs, incident, production, root-cause, debugging, sre]
-effort: medium
 shell: required
 runtime-scope: claude-native
 ---
@@ -23,8 +22,8 @@ runtime-scope: claude-native
 
 ```text
 Step 1: 確定時間範圍 -> 輸出 TIME_RANGE + SOURCE
-Step 2: 取得日誌     -> 輸出 RAW_LOGS（限定行數）
-Step 3: 過濾 signal  -> 輸出 TOP_PATTERNS + ERROR_COUNT
+Step 2: 確認取得方式 -> 輸出 LOG_CMD（涵蓋完整時間範圍）
+Step 3: 統計 signal  -> 輸出 TOP_PATTERNS + ERROR_COUNT
   |- 連線類 pattern -> 切 health-check（帶 service name）
   |- 資源類 pattern -> 本地處理（docker stats / df -h）
   |- 應用邏輯 pattern -> Step 4
@@ -47,38 +46,51 @@ Step 5: 比對基線     -> 輸出 SEVERITY（突發 vs 慢性）
 
 **從 health-check / docker-k8s 進來時**：`TIME_RANGE` 和 `SOURCE`（container/service name）已確定，跳到 Step 2。
 
-### 2. 取得相關日誌 -> 輸出 `RAW_LOGS`（不超過 200 行）
+### 2. 確認取得方式 -> 輸出 `LOG_CMD`（涵蓋完整 `TIME_RANGE`）
+
+依來源選一個 `logs` 函式當 `LOG_CMD`，參數是起訖時間。後續統計都直接 pipe 它，不先截斷。
+每次 Bash 呼叫都是新的 shell，函式定義與變數要和使用它的 pipeline 寫在同一次呼叫。
 
 ```bash
-# Docker -- 限定時間範圍 + 行數
-docker logs --since "$TIME_START" --until "$TIME_END" $SOURCE 2>&1 | tail -100
+# Docker（時間用 RFC3339，例如 2026-01-02T03:00:00Z）
+logs() { docker logs --timestamps --since "$1" --until "$2" "$SOURCE" 2>&1; }
 
-# 只看 stderr（錯誤流）
-docker logs $SOURCE 2>&1 1>/dev/null | tail -50
+# journalctl（時間用 "YYYY-MM-DD HH:MM:SS"）
+logs() { journalctl -u "$SOURCE" --since "$1" --until "$2" -o short-iso --no-pager; }
 
-# journalctl -- 系統服務
-journalctl -u $SOURCE --since "10 minutes ago" --no-pager | tail -100
+# K8s pod：沒有 --until，用 --timestamps 截掉結束時間之後的行；時間用 UTC 的 RFC3339（結尾 Z）
+logs() { kubectl logs "$POD" -n "$NS" --timestamps --since-time="$1" --tail=-1 | awk -v end="$2" '$1 <= end'; }
+# 只看最近一段時間時改用相對範圍
+kubectl logs "$POD" -n "$NS" --timestamps --since=30m --tail=-1 | grep -ciE "error|fatal|panic|exception|critical"
 
-# K8s pod
-kubectl logs --tail=100 $POD -n $NS
+# 確認有內容，並看第一行時間是否接近起點（輪替會讓較早的 log 消失）
+logs "$TIME_START" "$TIME_END" | wc -l
+logs "$TIME_START" "$TIME_END" | head -1
 ```
 
 **判定：有沒有拿到 log？**
-- 空的 -> 容器可能已重啟（`docker logs --previous` 或 `kubectl logs --previous`）
+- 空的 -> 容器可能已重啟（K8s 加 `--previous`；Docker 重建過的容器要從集中式 log 找）
+- 起點之前的 log 已輪替 -> 改查集中式 log，或在回報寫明實際涵蓋範圍
 - 權限不足 -> 提示使用者需要的權限
-- 有內容 -> 帶 `RAW_LOGS` 進 Step 3
+- 有內容 -> 帶 `LOG_CMD` 進 Step 3
 
-### 3. 過濾 signal -> 輸出 `TOP_PATTERNS` + `ERROR_COUNT`
+只有要反覆查同一段 log 時，才把 `logs` 的完整輸出存到 scratchpad 再查那個檔，分析完就刪除。
+
+### 3. 統計 signal -> 輸出 `TOP_PATTERNS` + `ERROR_COUNT`
+
+在來源端對完整時間範圍統計，只把統計結果讀進對話。
 
 ```bash
-# 錯誤計數 -- 先看全貌
-echo "$RAW_LOGS" | grep -ciE "error|fatal|panic|exception|critical"
+ERR='error|fatal|panic|exception|critical'
 
-# 錯誤分類 -- 哪類錯最多
-echo "$RAW_LOGS" | grep -iE "error|fatal|exception" | sed 's/[0-9]/#/g' | sort | uniq -c | sort -rn | head -10
+# 錯誤計數：先看全貌
+logs "$TIME_START" "$TIME_END" | grep -ciE "$ERR"
 
-# 時間分布 -- 突然爆發還是持續發生
-echo "$RAW_LOGS" | grep -i error | awk '{print $1}' | cut -d: -f1,2 | uniq -c
+# 錯誤分類：哪類錯最多（去掉行首時間戳，數字正規化）
+logs "$TIME_START" "$TIME_END" | grep -iE "$ERR" | sed -E 's/^[^ ]+ //; s/[0-9]+/#/g' | sort | uniq -c | sort -rn | head -10
+
+# 時間分布：突然爆發還是持續發生（每分鐘；範圍很長時把 16 改成 13，變成每小時）
+logs "$TIME_START" "$TIME_END" | grep -iE "$ERR" | cut -c1-16 | sort | uniq -c
 ```
 
 **分流（根據 TOP_PATTERNS 分類）：**
@@ -94,11 +106,11 @@ echo "$RAW_LOGS" | grep -i error | awk '{print $1}' | cut -d: -f1,2 | uniq -c
 ### 4. 追蹤因果鏈 -> 輸出 `ROOT_CAUSE` + `CAUSAL_CHAIN`
 
 ```bash
-# 取 top pattern 的前後 context
-echo "$RAW_LOGS" | grep -B5 -A5 "{top-pattern}" | head -50
+# 取 top pattern 最早出現處的前後文（行數上限只限制讀進對話的內容）
+logs "$TIME_START" "$TIME_END" | grep -F -B5 -A5 "{top-pattern 的原文片段}" | head -50
 
 # 追蹤特定 request ID / trace ID
-echo "$RAW_LOGS" | grep "{request-id}"
+logs "$TIME_START" "$TIME_END" | grep -F "{request-id}" | head -100
 ```
 
 **判定：能不能建立因果鏈？**
@@ -111,18 +123,21 @@ echo "$RAW_LOGS" | grep "{request-id}"
 
 ### 5. 比對基線 -> 輸出 `SEVERITY`
 
-```bash
-# 正常時段的錯誤率
-docker logs --since "$BASELINE_START" --until "$BASELINE_END" $SOURCE 2>&1 | grep -c -i error
+基線與異常時段用同一個來源、同一組 `ERR` 與相同長度的時間範圍，再比較計數。
+基線優先取前一天或前一週的同一時段，避開流量差異。
 
-# 異常時段的錯誤率
-echo $ERROR_COUNT
+```bash
+# 正常時段：BASELINE_END - BASELINE_START 要等於 TIME_END - TIME_START
+logs "$BASELINE_START" "$BASELINE_END" | grep -ciE "$ERR"
+
+# 異常時段：即 Step 3 的 ERROR_COUNT
+logs "$TIME_START" "$TIME_END" | grep -ciE "$ERR"
 ```
 
 **判定：**
 - 異常時段 >> 正常時段 -> `SEVERITY=突發`（可能跟 deploy/config change 有關）
 - 一直都有 -> `SEVERITY=慢性`（tech debt / 需要長期修復）
-- 正常時段也沒有 baseline -> 跳過，直接回報
+- 基線時段沒有 log（已輪替或服務未上線）-> 跳過，回報寫明沒有基線
 
 ## 回報格式 + 下一步
 
@@ -156,7 +171,7 @@ Top Pattern：{TOP_PATTERNS[0]}
 
 ## 規則
 
-1. 不要一次撈超過 200 行 -- 先統計再細看
+1. 先在來源端對完整時間範圍統計，再細看個案；單次讀進對話的內容不超過 200 行，這個上限不套用在統計的輸入，也不拿 `tail` 的結果當樣本
 2. 先看 pattern（`sort | uniq -c`）再看個案
 3. 不要看到第一個 error 就下結論 -- 它可能是結果不是原因
 4. 區分 application log 和 system log -- 問題可能在不同層

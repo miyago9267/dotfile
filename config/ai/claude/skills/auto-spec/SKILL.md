@@ -3,7 +3,6 @@ name: auto-spec
 description: "在 cross-module、architecture-changing、product-behavior-changing 或明確要求 spec 的工作中，建立最小規格與進度追蹤。"
 when_to_use: "需要設計決策、跨檔案 acceptance 或 spec/progress gate 時。"
 tags: [spec, sdd, progress, architecture]
-effort: low
 shell: optional
 runtime-scope: shared-core
 alwaysApply: false
